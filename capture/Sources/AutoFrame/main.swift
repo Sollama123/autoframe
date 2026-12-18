@@ -30,7 +30,10 @@ private func runHeadless(_ args: [String]) -> Never {
             exit(1)
         }
     }
-    dispatchMain()
+    // Run the main run loop (not dispatchMain) so the CGEventTap on the main
+    // run loop actually delivers clicks/scrolls in headless captures too.
+    RunLoop.main.run(until: .distantFuture)
+    exit(0)
 }
 
 private let helpText = """
