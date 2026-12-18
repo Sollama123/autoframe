@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  renderer:
+    name: Renderer (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy pillow
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+        working-directory: render
+      - name: Smoke render (synthetic app screen -> auto-zoomed mp4)
+        run: |
+          python tools/make_demo.py /tmp/af-demo
+          python -m autoframe_render /tmp/af-demo -o /tmp/af-demo/out.mp4 --fps 15 --aspect source --quiet
+          ffprobe -v error -show_entries stream=codec_name,width,height -of compact /tmp/af-demo/out.mp4
+        working-directory: render
+
+  capture:
+    name: Capture app (Swift build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build --package-path capture

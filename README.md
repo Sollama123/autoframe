@@ -1,19 +1,75 @@
+<div align="center">
+
 # AutoFrame
 
-**Record once. It comes out looking edited.** A free, local, no-account screen recorder for macOS that captures high-frame-rate raw footage *plus* cursor telemetry, then renders it with a camera that automatically zooms into what you're doing — smooth cursor, click pulses, studio backdrop, vertical exports.
+**Record once. It comes out looking edited.**
 
-The open-source answer to paying a monthly subscription for a screen recorder that adds automatic zooms.
+A free, local, open-source macOS screen recorder that captures high-frame-rate footage *plus* cursor telemetry — then renders it with a camera that automatically zooms into what you're doing.
 
-> **Status: v0.1 prototype.** The capture app builds clean; the renderer is verified on synthetic fixtures (`render/tools/make_fixture.py`) but hasn't been run end-to-end on a real screen recording yet.
+[![CI](https://github.com/Sollama123/autoframe/actions/workflows/ci.yml/badge.svg)](https://github.com/Sollama123/autoframe/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
+[![Status](https://img.shields.io/badge/status-v0.1%20alpha-orange.svg)](#status--roadmap)
+
+![AutoFrame auto-zoom demo](docs/hero.gif)
+
+<sub>Synthetic demo screen rendered by AutoFrame (`render/tools/make_demo.py`) — auto-zoom, spring-smoothed camera, scaled cursor, click rings and backdrop are all produced by the renderer from `events.jsonl`.</sub>
+
+</div>
+
+---
+
+## Why
+
+Screen Studio-style auto-zoom recordings normally mean a monthly subscription and a cloud account, and you only get the finished video — not the footage or the data behind it.
+
+AutoFrame is the open version of that idea:
+
+- **Free, MIT-licensed, no account, no telemetry, no network.** Two parts: a Swift menu-bar capture app and a Python renderer.
+- **Records *raw* footage + telemetry**, not a pre-baked edit. You keep the high-fps source, the cursor path, and the zoom plan (`--dump-camera`).
+- **Editable by re-running.** Auto-zoom is a deterministic function of the recording and a few flags — tweak a constant or a flag and re-render. Or drop the JSON into your own pipeline.
+- **Yours to fork.** ~1,800 lines of readable Swift + Python (including tests and tools). No Electron, no framework.
 
 ## What it does
 
-- **High-frame-rate capture** — ScreenCaptureKit at a 30 / 60 / 120 fps minimum frame interval (the actual rate is capped by your display's refresh rate), with HEVC, H.264 or ProRes 422 output and system audio.
-- **Cursor telemetry** — records pointer position at ~60 Hz plus clicks/scrolls to `events.jsonl`. No keystrokes, no key codes, no text. Captured with the system cursor hidden, so the renderer draws its own.
-- **Automatic camera** — finds dwells (cursor stays put ≥ 0.45 s) and click clusters, zooms 1.25–2×, and moves there with a critically damped spring so it glides instead of cutting. Crop is always clamped inside the frame — no edges, no black bars.
-- **Studio finish** — rounded corners, soft shadow, gradient backdrop, scaled cursor with white outline and shadow, expanding click rings.
-- **Any aspect** — render the same recording as 16:9, 4:5, 9:16, 1:1, or source resolution.
-- **Private and local** — no account, no network, no telemetry. Two files: the capture app (Swift) and the renderer (Python + ffmpeg).
+| | |
+|---|---|
+| 🎥 **High-frame-rate capture** | ScreenCaptureKit at 30 / 60 / 120 fps, HEVC · H.264 · ProRes 422, system audio, main display, native pixel resolution. |
+| 🖱️ **Cursor telemetry** | Pointer sampled at ~60 Hz + clicks and scrolls via a listen-only `CGEventTap` → `events.jsonl`. No keystrokes, no key codes, no text. The system cursor is hidden in the video and the renderer draws its own. |
+| 🎯 **Automatic camera** | Finds dwells (cursor parked ≥ 0.45 s) and click clusters, zooms 1.25–2×, and glides there with a critically damped spring (ω = 11 rad/s, ζ = 1, 0.30 s pre-roll). The crop is a sliding window always clamped inside the frame — vertical and square exports *follow the activity*, no black bars. |
+| ✨ **Studio finish** | Rounded corners, soft shadow, gradient backdrop (5 presets + full-bleed), scaled cursor sprite with white outline and shadow, expanding click rings. |
+| 📐 **Any aspect** | Render the same recording as `16:9`, `4:5`, `9:16`, `1:1` or `source`, at any fps. |
+| 🧪 **Tested offline** | Pure-math unit tests for the camera, plus synthetic fixture generators so the renderer can be tuned without recording a screen. |
+
+## Comparison
+
+|  | AutoFrame | Screen Studio |
+|---|---|---|
+| Price | Free (MIT) | Subscription |
+| Source code | Open, forkable | Closed |
+| Runs locally / offline | Always | Yes (cloud only for sharing) |
+| Raw footage + cursor telemetry you can reuse | ✅ `video.mp4` + `events.jsonl` + `meta.json` | Finished export only |
+| Scriptable / headless render | ✅ one CLI command | App UI only |
+| Native capture at 120 fps, HEVC / ProRes | ✅ | ✅ |
+| Timeline editor, mic/face cam, captions, motion blur | ❌ roadmap | ✅ |
+
+AutoFrame is not trying to clone the whole editor — it's the capture + auto-zoom + studio-frame core, open and scriptable.
+
+## Try it in 30 seconds (no screen recording needed)
+
+Requires Python 3.10+, `numpy`, `pillow`, and `ffmpeg` on your PATH.
+
+```bash
+git clone https://github.com/Sollama123/autoframe.git && cd autoframe/render
+pip install numpy pillow                       # if you don't have them
+
+python tools/make_demo.py /tmp/af-demo        # synthetic 7 s "app screen" recording
+python -m autoframe_render /tmp/af-demo -o /tmp/af-demo/out.mp4
+open /tmp/af-demo/out.mp4
+```
+
+You should get a 1080p60 auto-zoomed render of the mock app screen above, with three zooms planned around the cursor's dwells and clicks.
 
 ## Quick start
 
@@ -28,22 +84,21 @@ open dist/AutoFrame.app
 
 A `record.circle` icon appears in the menu bar. On first launch macOS will ask for:
 
-- **Screen Recording** (needed to capture)
-- **Accessibility** (needed for click/scroll telemetry and the ⌘⇧R hotkey; dwell-based zooms work without it)
+- **Screen Recording** — needed to capture.
+- **Accessibility** — needed for click/scroll telemetry and the ⌘⇧R hotkey. Dwell-based zooms still work without it; the menu has shortcuts to both settings panes.
 
-Both live under System Settings → Privacy & Security. The menu has shortcuts to both panes.
+> The app is ad-hoc signed, not notarized. If macOS blocks the first open, right-click → Open, or `xattr -dr com.apple.quarantine dist/AutoFrame.app`.
 
 ### 2. Record
 
-Pick frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 / ProRes 422) from the menu, then hit **⌘⇧R** or click *Start Recording*. Recording saves to `~/Movies/AutoFrame/rec-YYYYMMDD-HHmmss/` with:
+Pick frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 / ProRes 422) from the menu, then hit **⌘⇧R** (or *Start Recording*). Stop with **⌘⇧R** again — Finder opens the recording folder:
 
 ```
-video.mp4      (or video.mov for ProRes)
-events.jsonl   cursor + click telemetry
-meta.json      display geometry, fps, duration, frame count, drops
+~/Movies/AutoFrame/rec-YYYYMMDD-HHmmss/
+  video.mp4      HEVC / H.264   (video.mov for ProRes)
+  events.jsonl   cursor + click telemetry
+  meta.json      display geometry, fps, duration, frame count, drops
 ```
-
-Stop with ⌘⇧R again — Finder opens the recording folder.
 
 Headless capture, same engine, no UI:
 
@@ -59,56 +114,90 @@ python3 -m autoframe_render ~/Movies/AutoFrame/rec-20261218-093012 -o ~/Desktop/
 ```
 
 ```bash
-# vertical for Shorts/Reels/TikTok
+# vertical for Shorts / Reels / TikTok
 python3 -m autoframe_render <recording> --aspect 9:16 -o vertical.mp4
-# different backdrop / tighter zoom / inspect the camera plan
+# different backdrop, tighter zoom, and inspect the camera plan
 python3 -m autoframe_render <recording> --background dusk --zoom 1.8 --dump-camera camera.json
+# no auto-zoom, just re-frame with the backdrop
+python3 -m autoframe_render <recording> --zoom 1.0 --aspect 4:5
 ```
 
-Useful flags: `--aspect 16:9|4:5|9:16|1:1|source`, `--fps 60`, `--zoom 2.0` (1.0 disables zooms), `--background aurora|dusk|ocean|slate|paper|none`, `--padding 0.045`, `--radius 0.024`, `--crf 17`, `--encoder libx264|libx265`. `python3 -m autoframe_render --help` lists everything.
+### Renderer flags
 
-### Try the renderer without recording anything
+| Flag | Default | What it does |
+|---|---|---|
+| `--aspect` | `16:9` | `16:9`, `4:5`, `9:16`, `1:1`, `source` |
+| `--fps` | `60` | Output frame rate |
+| `--zoom` | `2.0` | Maximum zoom factor (`1.0` disables zooms) |
+| `--background` | `aurora` | `aurora`, `dusk`, `ocean`, `slate`, `paper`, `none` (full-bleed) |
+| `--padding` | `0.045` | Backdrop padding, fraction of the short side |
+| `--radius` | `0.024` | Corner radius, fraction of the short side |
+| `--crf` / `--preset` | `17` / `veryfast` | x264 / x265 quality & speed |
+| `--encoder` | `libx264` | `libx264` or `libx265` (HEVC, tagged `hvc1`) |
+| `--dump-camera` | — | Write the zoom plan + camera samples as JSON |
+| `--quiet` | off | No per-second progress output |
 
-```bash
-python3 render/tools/make_fixture.py /tmp/af-demo
-cd render && python3 -m autoframe_render /tmp/af-demo -o /tmp/af-demo/out.mp4
+## How it works
+
+```
+ScreenCaptureKit ──► video.mp4 ──────────────────────────────────────────────┐
+        │                                                                    ▼
+        ├──► events.jsonl (cursor + clicks) ──► camera plan ──► spring ──► compose ──► ffmpeg ──► out.mp4
+        └──► meta.json (geometry, fps, timing) ──┘
 ```
 
-## How the auto-zoom works
+1. **Capture** — `ScreenCaptureKit` streams the main display at native pixel size with `showsCursor = false` and audio on. `AVAssetWriter` writes frames as they arrive; `events.jsonl` gets cursor samples (60 Hz timer) and clicks/scrolls (a listen-only `CGEventTap`). `meta.json` stores the wall-clock offset between the first video frame and the event clock.
+2. **Plan** (`render/autoframe_render/camera.py`) — samples the cursor at 30 Hz, finds dwells and clicks, merges candidates that are close in time and space, and picks a zoom per moment: big enough to keep the activity plus margin inside the crop, capped by `--zoom`. Every crop is clamped inside the source frame.
+3. **Camera track** — a critically damped spring (ω = 11 rad/s, ζ = 1) eases the camera toward each target: ~0.5 s to settle, no overshoot, 0.3 s pre-roll before the moment starts. One sample per output frame.
+4. **Compose** (`compose.py`) — each frame is one subpixel LANCZOS crop-and-scale (`Image.resize(box=...)`), pasted onto a pre-rendered backdrop (gradient + shadow + rounded mask), then click rings and the cursor sprite are drawn on top in source coordinates mapped through the current camera. The cursor grows up to 1.6× with the zoom.
+5. **Encode** — composited RGB frames are piped to ffmpeg (`libx264`, CRF 17, `+faststart`), with the original audio muxed back in.
 
-1. **Capture** — `ScreenCaptureKit` streams the main display at native pixel size, no system cursor, audio on. `AVAssetWriter` writes frames as they arrive; `events.jsonl` gets cursor samples (60 Hz timer) and clicks/scrolls (a listen-only `CGEventTap`). `meta.json` stores the wall-clock offset between the first video frame and the event clock.
-2. **Plan** (`render/autoframe_render/camera.py`) — samples the cursor at 30 Hz, finds dwells and clicks, merges candidates that are close in time and space, and picks a zoom per moment: large enough to keep the activity plus margin inside the crop, capped by `--zoom`. Every crop is clamped inside the base rect.
-3. **Camera track** — a critically damped spring (ω = 11 rad/s, ζ = 1) eases the camera toward each target: ~0.5 s to settle, no overshoot, pre-roll 0.3 s before the moment starts. One sample per output frame.
-4. **Compose** (`compose.py`) — each frame is one subpixel LANCZOS crop-and-scale (`Image.resize(box=...)`), pasted onto a pre-rendered backdrop (gradient + shadow + rounded mask), then the cursor sprite and click rings are drawn on top in source coordinates mapped through the current camera.
-5. **Encode** — composited RGB frames are piped to ffmpeg (`libx264` default, CRF 17, `+faststart`), with the original audio muxed back in.
-
-Everything after capture is deterministic: same recording + flags → same output. Tweak `camera.py` constants and re-render in seconds.
+Same recording + flags → same output, every time.
 
 ## Repo layout
 
 ```
-capture/                 Swift package (menu bar app + headless CLI)
+capture/                   Swift package: menu-bar app + headless CLI
   Sources/AutoFrame/
-    CaptureEngine.swift      ScreenCaptureKit stream (main display, audio, no cursor)
-    Recorder.swift           AVAssetWriter (HEVC / H.264 / ProRes, AAC audio, drop counting)
-    EventLogger.swift        cursor samples + click/scroll event tap
-    RecordingController.swift folders, permissions, meta.json, start/stop
-    AppDelegate.swift        menu bar UI + ⌘⇧R + live timer
-    main.swift               entry point, --headless capture mode
-render/                  Python auto-zoom renderer
-  autoframe_render/camera.py     events -> zoom plan -> spring camera track
-  autoframe_render/compose.py    backdrop, cursor sprite, click rings, per-frame compositor
-  autoframe_render/render.py     CLI: ffmpeg pipes, flags
-  tests/test_camera.py           pure-math checks for the camera
-  tools/make_fixture.py          synthetic recording generator (lavfi)
-scripts/bundle-app.sh    builds + ad-hoc signs dist/AutoFrame.app
-docs/RECORDING-FORMAT.md recording folder + telemetry format
+    CaptureEngine.swift        ScreenCaptureKit stream (main display, audio, no cursor)
+    Recorder.swift             AVAssetWriter (HEVC / H.264 / ProRes, AAC audio, drop counting)
+    EventLogger.swift          cursor samples + click/scroll event tap
+    RecordingController.swift  folders, permissions, meta.json, start/stop
+    AppDelegate.swift          menu-bar UI + ⌘⇧R + live timer
+    main.swift                 entry point, --headless capture mode
+render/                    Python auto-zoom renderer
+  autoframe_render/
+    camera.py                  events -> zoom plan -> spring camera track
+    compose.py                 backdrop, cursor sprite, click rings, per-frame compositor
+    render.py                  CLI: ffmpeg pipes, flags
+  tests/test_camera.py         pure-math checks for the camera
+  tools/make_demo.py           synthetic "app screen" demo (used for docs/hero.gif)
+  tools/make_fixture.py        minimal lavfi fixture
+scripts/bundle-app.sh      builds + ad-hoc signs dist/AutoFrame.app
+docs/RECORDING-FORMAT.md   recording folder + telemetry format
+.github/workflows/ci.yml   renderer unit tests + smoke render, Swift build
 ```
 
-## Known limits / roadmap
+## Status & roadmap
 
-- Python CPU renderer does ~8–15 fps at 1080p; use `--fps 30` for quick previews. A Metal/GPU compositor is the next big step.
-- Main display only, display capture only (window capture, multi-display not yet).
-- No timeline UI, trimming, silence-cut or captions yet — the plan is whisper-based dead-air cuts and auto-captions reusing the same telemetry pipeline. For now the camera plan is JSON (`--dump-camera`).
-- The app is ad-hoc signed, not notarized. First open may need right-click → Open, or `xattr -dr com.apple.quarantine dist/AutoFrame.app`.
-- HEVC at 120 fps on a 5K display is a lot of data — watch `droppedFrames` in `meta.json`; drop to 60 fps / H.264 if it's non-zero.
+**v0.1 alpha.** The capture app builds clean and the renderer is verified on synthetic recordings; end-to-end capture on a real display is the next thing to validate.
+
+- [ ] Validate real-screen capture end-to-end (permissions, audio, 120 fps on 5K)
+- [ ] **GPU / Metal compositor** — the CPU path does ~8–15 fps at 1080p; `--fps 30` for quick previews
+- [ ] Window capture, multi-display, area selection
+- [ ] Silence-cut / dead-air trimming from the audio track
+- [ ] Auto-captions (whisper) drawn with the same camera + cursor pipeline
+- [ ] Timeline / trim editor and a shareable camera-plan format
+- [ ] Signed & notarized `.app` builds via CI
+
+## Contributing
+
+Issues and PRs are welcome — this is a small codebase, so changes are easy to reason about.
+
+- Renderer changes: run `python -m unittest discover -s tests` from `render/` and re-run `tools/make_demo.py` → render to check the look.
+- Capture changes: `swift build --package-path capture` must stay clean (warnings are fine).
+- Keep it dependency-light: stdlib + numpy/Pillow on the Python side, no third-party Swift packages.
+
+## License
+
+[MIT](LICENSE). Do what you want with it.

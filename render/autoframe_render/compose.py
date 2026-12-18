@@ -204,6 +204,8 @@ class Compositor:
                 overlay = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
                 draw = ImageDraw.Draw(overlay)
             w = max(2, int(round(self.H * 0.0045)))
+            # Dark halo underneath so the ring stays visible on light UIs.
+            draw.ellipse([X - r, Y - r, X + r, Y + r], outline=(0, 0, 0, int(alpha * 0.32)), width=w + 2)
             draw.ellipse([X - r, Y - r, X + r, Y + r], outline=(255, 255, 255, alpha), width=w)
         if overlay is not None:
             out.paste(overlay, (0, 0), overlay)
