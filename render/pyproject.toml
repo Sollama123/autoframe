@@ -1,0 +1,12 @@
+[project]
+name = "autoframe-render"
+version = "0.1.0"
+description = "Auto-zoom renderer for AutoFrame screen recordings"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "pillow>=10.0"]
+
+[project.scripts]
+autoframe-render = "autoframe_render.render:main"
+
+[tool.setuptools.packages.find]
+include = ["autoframe_render*"]

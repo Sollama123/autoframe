@@ -1,0 +1,18 @@
+# Swift
+capture/.build/
+capture/.swiftpm/
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Renders + fixtures
+*.mp4
+*.mov
+!docs/**/*.mp4
+
+# macOS
+.DS_Store

@@ -1,0 +1,69 @@
+import AppKit
+import Foundation
+
+// MARK: - Headless CLI mode (same capture engine, no UI — handy for testing)
+
+private func runHeadless(_ args: [String]) -> Never {
+    func value(for flag: String) -> String? {
+        if let i = args.firstIndex(of: flag), i + 1 < args.count { return args[i + 1] }
+        return nil
+    }
+
+    let seconds = max(0.1, Double(value(for: "--seconds") ?? "5") ?? 5)
+    let fps = Int(value(for: "--fps") ?? "60") ?? 60
+    let codec = Recorder.Codec(rawValue: value(for: "--codec") ?? "hevc") ?? .hevc
+    let controller = RecordingController()
+    if let out = value(for: "--out") {
+        controller.recordingsRootOverride = URL(fileURLWithPath: out, isDirectory: true)
+    }
+
+    Task {
+        do {
+            try await controller.start(fps: fps, codec: codec)
+            print("AutoFrame: recording \(fps) fps \(codec.rawValue) for \(seconds)s…")
+            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            let dir = await controller.stop()
+            print("AutoFrame: saved to \(dir?.path ?? "?")")
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("AutoFrame: \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
+    }
+    dispatchMain()
+}
+
+private let helpText = """
+AutoFrame — auto-zoom screen recorder (macOS)
+
+Menu bar app:
+    Build with scripts/bundle-app.sh, then open dist/AutoFrame.app
+    Start/stop with ⌘⇧R or the menu bar icon. Recordings land in ~/Movies/AutoFrame.
+
+Headless capture (same engine, no UI):
+    AutoFrame --seconds 8 --fps 120 --codec hevc --out ~/Movies/AutoFrame
+
+Options:
+    --seconds <s>     recording length (default 5)
+    --fps <n>         minimum frame interval target: 30, 60 or 120 (default 60)
+    --codec <name>    hevc | h264 | prores (default hevc)
+    --out <dir>       recordings root (default ~/Movies/AutoFrame)
+
+Render with auto-zoom:
+    python3 -m autoframe_render <recording-dir> -o out.mp4
+"""
+
+let arguments = CommandLine.arguments
+if arguments.contains("--help") || arguments.contains("-h") {
+    print(helpText)
+    exit(0)
+}
+if arguments.contains("--headless") || arguments.contains("--seconds") {
+    runHeadless(arguments)
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
