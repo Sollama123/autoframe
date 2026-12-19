@@ -18,8 +18,10 @@ macOS 27, built-in 2940×1912 Retina display).
   macOS disables it; `events.jsonl` write errors fail the recording; `meta.json` write failures
   throw; recording folders are never reused; missing Screen Recording permission fails with an
   instruction message; finishing prints `frameCount / dropped / audioBuffers`.
-- **Verified on real hardware** (5 s probe, 60 fps setting, H.264): 2940×1912 video, AAC 48 kHz
-  stereo audio, ~60 Hz cursor samples, clicks captured (`clicksCaptured: true`), 0 reported drops.
+- **Verified on real hardware** (5 s probe + 25 s recording, 60 fps setting, H.264): 2940×1912
+  video, AAC 48 kHz stereo audio, ~60 Hz cursor samples, clicks captured (`clicksCaptured: true`),
+  0 reported drops. The 25 s recording wrote 697 frames (mean 27.8 fps, VFR) and 153 telemetry
+  events; it contained no clicks, so its zoom plan came from a dwell.
 - **Known:** ScreenCaptureKit delivers frames when the screen changes, so recordings are
   variable-frame-rate — measured ~40–60 fps while an ffplay window animated and ~20 fps on a
   still screen (the `fps` setting is a ceiling). The renderer resamples with `-vf fps=<out fps>`.
@@ -28,8 +30,9 @@ macOS 27, built-in 2940×1912 Retina display).
 
 - **Speed:** frames are composed on a thread pool (up to 8 workers; Pillow releases the GIL in
   resize/paste) and written to ffmpeg in order. Default-flags 1080p60 render of a 2940×1912
-  recording: **25.0 fps → 77–81 fps** on Apple M5 (target ≥ 30). Two runs are byte-identical
-  (same md5).
+  recording on Apple M5: **100.4 fps** on a 25 s real recording (1502 frames in 15.0 s, one
+  dwell zoom; output 1920×1080 @ 60 fps, 25.03 s, AAC audio stream present), and **25.0 fps → 77–81 fps**
+  on a 5 s probe before/after the change (target ≥ 30). Two runs are byte-identical (same md5).
 - **Fixed:** the encode step could fail at the end with `encoder exited early` because
   `-shortest` ended ffmpeg as soon as the audio input ran out. The output is now cut with
   `-t <video duration>`.

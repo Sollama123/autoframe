@@ -182,10 +182,10 @@ docs/RECORDING-FORMAT.md   recording folder + telemetry format
 
 **v0.2 alpha.** The full pipeline has been run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4.
 
-Measured on that machine — H.264, 60 fps setting, 5 s test recording, default render flags (1080p60 output):
+Measured on that machine — H.264, 60 fps setting, default render flags (1080p60 output):
 
-- **Capture** — 2940×1912 (backing-store pixels), AAC 48 kHz stereo audio, cursor samples and clicks logged. ScreenCaptureKit is change-driven, so the video is variable-frame-rate: ~40–60 fps while a window was animating, ~20 fps on a still screen (the `fps` setting is a ceiling). The renderer resamples to a constant output fps (`-vf fps=60`), so renders are still 60 fps.
-- **Render** — **77–81 fps** with the threaded CPU compositor, up from **25 fps** single-threaded on the same recording (target was ≥ 30). Two runs produced identical files.
+- **Capture** — 2940×1912 (backing-store pixels), AAC 48 kHz stereo audio, cursor samples and clicks logged; a 25 s recording produced 697 frames (mean 27.8 fps) with 0 reported drops. ScreenCaptureKit is change-driven, so the video is variable-frame-rate: ~40–60 fps while a window was animating, ~20–28 fps on a mostly-still screen (the `fps` setting is a ceiling). The renderer resamples to a constant output fps (`-vf fps=60`), so renders are still 60 fps.
+- **Render** — **100 fps** on that 25 s recording (1502 frames in 15.0 s, one dwell zoom at 2×); **77–81 fps** on a 5 s probe that was **25 fps** single-threaded before the change (target was ≥ 30). Repeated runs produced identical files.
 
 Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, recording from the menu-bar UI, audio content, notarized distribution.
 
