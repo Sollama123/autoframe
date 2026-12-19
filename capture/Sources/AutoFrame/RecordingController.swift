@@ -51,7 +51,11 @@ final class RecordingController {
 
         // Both are no-ops when already granted. Screen Recording is required to
         // capture; Accessibility is only needed for click telemetry.
-        if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+            throw RecordingError.screenCapture(
+                "Screen recording permission is required. Enable AutoFrame or Terminal in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it."
+            )
+        }
         if !AXIsProcessTrusted() && !Self.promptedAccessibility {
             Self.promptedAccessibility = true
             let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -71,9 +75,17 @@ final class RecordingController {
 
         let fm = FileManager.default
         let stamp = Self.timestamp()
-        let dir = recordingsRoot.appendingPathComponent("rec-\(stamp)", isDirectory: true)
+        var dir = recordingsRoot.appendingPathComponent("rec-\(stamp)", isDirectory: true)
         do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try fm.createDirectory(at: recordingsRoot, withIntermediateDirectories: true)
+
+            if fm.fileExists(atPath: dir.path) {
+                let suffix = UUID().uuidString.prefix(8)
+                dir = recordingsRoot.appendingPathComponent("rec-\(stamp)-\(suffix)", isDirectory: true)
+            }
+
+            // Never reuse a recording folder: cleanup must not remove older footage.
+            try fm.createDirectory(at: dir, withIntermediateDirectories: false)
         } catch {
             throw RecordingError.writerSetup("Could not create recordings folder: \(error.localizedDescription)")
         }
@@ -96,8 +108,8 @@ final class RecordingController {
         let engine = CaptureEngine(writer: writer, fps: fps)
 
         let startClock = CACurrentMediaTime()
-        logger.start(at: startClock)
         do {
+            try logger.start(at: startClock)
             try await engine.start(displayID: display.displayID)
         } catch {
             logger.stop()
@@ -125,8 +137,18 @@ final class RecordingController {
         )
         let session = RecordingSession(dir: dir, writer: writer, engine: engine, logger: logger,
                                        startClock: startClock, metaURL: metaURL, meta: meta)
+        do {
+            try Self.writeMeta(meta, to: metaURL)
+        } catch {
+            await engine.stop()
+            logger.stop()
+            _ = await writer.finish()
+            throw RecordingError.writerSetup(
+                "Could not save recording metadata: \(error.localizedDescription). Files retained at \(dir.path)"
+            )
+        }
+
         self.session = session
-        Self.writeMeta(meta, to: metaURL)
 
         engine.onError = { [weak self] message in
             self?.onUnexpectedStop?(message)
@@ -135,10 +157,14 @@ final class RecordingController {
 
     /// Stop the active recording, finalize files + meta.json, return its folder.
     @discardableResult
-    func stop() async -> URL? {
+    func stop() async throws -> URL? {
         guard let s = session else { return nil }
+
+        session = nil
+        s.engine.onError = nil
+
         await s.engine.stop()
-        s.logger.stop()
+        let telemetryError = s.logger.stop()
         let result = await s.writer.finish()
 
         s.meta.duration = s.writer.writtenDuration
@@ -147,12 +173,28 @@ final class RecordingController {
         if let startSeconds = s.writer.sessionStartHostSeconds {
             s.meta.videoStartOffset = startSeconds - s.startClock
         }
-        Self.writeMeta(s.meta, to: s.metaURL)
-        session = nil
+        var failures: [String] = []
 
         if case .failure(let error) = result {
-            FileHandle.standardError.write(Data("AutoFrame: finishing recording failed: \(error.localizedDescription)\n".utf8))
+            failures.append("Video: \(error.localizedDescription)")
         }
+
+        if let error = telemetryError {
+            failures.append("Events: \(error.localizedDescription)")
+        }
+
+        do {
+            try Self.writeMeta(s.meta, to: s.metaURL)
+        } catch {
+            failures.append("Metadata: \(error.localizedDescription)")
+        }
+
+        guard failures.isEmpty else {
+            throw RecordingError.writerSetup(
+                failures.joined(separator: "\n") + "\nFiles retained at \(s.dir.path)"
+            )
+        }
+
         return s.dir
     }
 
@@ -171,11 +213,10 @@ final class RecordingController {
         return f.string(from: Date())
     }
 
-    private static func writeMeta(_ meta: RecordingMeta, to url: URL) {
+    private static func writeMeta(_ meta: RecordingMeta, to url: URL) throws {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? enc.encode(meta) {
-            try? data.write(to: url, options: .atomic)
-        }
+        let data = try enc.encode(meta)
+        try data.write(to: url, options: .atomic)
     }
 }

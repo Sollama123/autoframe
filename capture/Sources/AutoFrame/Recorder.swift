@@ -45,6 +45,8 @@ final class Recorder {
     private(set) var frameCount = 0
     private(set) var droppedFrames = 0
     private(set) var audioBuffers = 0
+    private(set) var droppedAudioBuffers = 0
+    private var appendFailure: String?
     private(set) var lastPTS: CMTime?
 
     /// Duration of written video (first frame PTS -> last frame PTS).
@@ -108,7 +110,12 @@ final class Recorder {
         audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
         audioInput.expectsMediaDataInRealTime = true
         audioInputAdded = writer.canAdd(audioInput)
-        if audioInputAdded { writer.add(audioInput) }
+        guard audioInputAdded else {
+            throw RecordingError.writerSetup(
+                "The AAC audio input was rejected. Recording was not started."
+            )
+        }
+        writer.add(audioInput)
 
         guard writer.startWriting() else {
             throw RecordingError.writerSetup("startWriting failed: \(writer.error?.localizedDescription ?? "unknown")")
@@ -118,13 +125,30 @@ final class Recorder {
     func appendVideo(_ sampleBuffer: CMSampleBuffer) {
         lock.lock(); defer { lock.unlock() }
         guard !finished, writer.status == .writing else { return }
+        guard CMSampleBufferIsValid(sampleBuffer),
+              CMSampleBufferDataIsReady(sampleBuffer) else {
+            droppedFrames += 1
+            return
+        }
+
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard pts.isNumeric else {
+            droppedFrames += 1
+            return
+        }
+
+        guard videoInput.isReadyForMoreMediaData else {
+            droppedFrames += 1
+            return
+        }
+
         if !sessionStarted {
             writer.startSession(atSourceTime: pts)
             sessionStartPTS = pts
             sessionStarted = true
         }
-        guard videoInput.isReadyForMoreMediaData else {
+
+        if let last = lastPTS, CMTimeCompare(pts, last) <= 0 {
             droppedFrames += 1
             return
         }
@@ -133,14 +157,48 @@ final class Recorder {
             lastPTS = pts
         } else {
             droppedFrames += 1
+            if frameCount == 0 || writer.status == .failed {
+                appendFailure = writer.error?.localizedDescription
+                    ?? "The video writer rejected a frame."
+            }
         }
     }
 
     func appendAudio(_ sampleBuffer: CMSampleBuffer) {
         lock.lock(); defer { lock.unlock() }
-        guard audioInputAdded, !finished, writer.status == .writing, sessionStarted else { return }
-        guard audioInput.isReadyForMoreMediaData else { return }
-        if audioInput.append(sampleBuffer) { audioBuffers += 1 }
+        guard audioInputAdded, !finished,
+              writer.status == .writing, sessionStarted else { return }
+
+        guard CMSampleBufferIsValid(sampleBuffer),
+              CMSampleBufferDataIsReady(sampleBuffer) else {
+            droppedAudioBuffers += 1
+            return
+        }
+
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard pts.isNumeric else {
+            droppedAudioBuffers += 1
+            return
+        }
+
+        if let start = sessionStartPTS, CMTimeCompare(pts, start) < 0 {
+            return
+        }
+
+        guard audioInput.isReadyForMoreMediaData else {
+            droppedAudioBuffers += 1
+            return
+        }
+
+        if audioInput.append(sampleBuffer) {
+            audioBuffers += 1
+        } else {
+            droppedAudioBuffers += 1
+            if writer.status == .failed {
+                appendFailure = writer.error?.localizedDescription
+                    ?? "The audio writer rejected a buffer."
+            }
+        }
     }
 
     /// Returns (wasAlreadyFinishing, hadStartedSession) under the lock.
@@ -155,9 +213,20 @@ final class Recorder {
     func finish() async -> Result<Void, Error> {
         let state = markFinishing()
         if state.alreadyFinished { return .success(()) }
-        guard state.started else {
-            writer.cancelWriting()
-            return .failure(RecordingError.writerSetup("No frames were captured"))
+        guard state.started, frameCount > 0 else {
+            let reason = writer.error?.localizedDescription
+                ?? appendFailure
+                ?? "No video frames were successfully captured."
+            if writer.status == .writing {
+                writer.cancelWriting()
+            }
+            return .failure(RecordingError.writerSetup(reason))
+        }
+
+        guard writer.status == .writing else {
+            return .failure(RecordingError.writerSetup(
+                writer.error?.localizedDescription ?? appendFailure ?? "Writer stopped unexpectedly."
+            ))
         }
 
         videoInput.markAsFinished()
@@ -166,7 +235,26 @@ final class Recorder {
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             writer.finishWriting { cont.resume() }
         }
-        if writer.status == .completed { return .success(()) }
+        if writer.status == .completed {
+            if let failure = appendFailure {
+                return .failure(RecordingError.writerSetup(failure))
+            }
+
+            if audioBuffers == 0 {
+                FileHandle.standardError.write(
+                    Data("AutoFrame warning: no audio buffers were written.\n".utf8)
+                )
+            }
+
+            if droppedAudioBuffers > 0 {
+                FileHandle.standardError.write(
+                    Data("AutoFrame warning: dropped \(droppedAudioBuffers) audio buffers.\n".utf8)
+                )
+            }
+
+            print("AutoFrame: \(frameCount) video frames, \(droppedFrames) dropped, \(audioBuffers) audio buffers.")
+            return .success(())
+        }
         return .failure(RecordingError.writerSetup(writer.error?.localizedDescription ?? "Writer failed"))
     }
 }

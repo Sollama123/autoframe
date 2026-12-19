@@ -183,11 +183,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func stopRecording() async {
         busy = true
         refreshMenu()
-        let dir = await controller.stop()
-        busy = false
-        refreshMenu()
-        if let dir = dir {
-            NSWorkspace.shared.activateFileViewerSelecting([dir])
+        defer {
+            busy = false
+            refreshMenu()
+        }
+
+        do {
+            if let dir = try await controller.stop() {
+                NSWorkspace.shared.activateFileViewerSelecting([dir])
+            }
+        } catch {
+            NSSound.beep()
+            showAlert(
+                title: "Recording could not be finalized",
+                message: error.localizedDescription
+            )
         }
     }
 
@@ -231,10 +241,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func quit() {
+        guard !busy else { return }
+
         if controller.isRecording {
+            busy = true
+            refreshMenu()
+
             Task { @MainActor in
-                _ = await self.controller.stop()
-                NSApp.terminate(nil)
+                do {
+                    _ = try await self.controller.stop()
+                    NSApp.terminate(nil)
+                } catch {
+                    self.busy = false
+                    self.refreshMenu()
+                    self.showAlert(
+                        title: "Recording could not be finalized",
+                        message: error.localizedDescription
+                    )
+                }
             }
         } else {
             NSApp.terminate(nil)

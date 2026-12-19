@@ -36,6 +36,7 @@ final class EventLogger {
     private var lastLogTime = -1.0
 
     private(set) var tapActive = false
+    private var writeFailure: Error?
 
     init(fileURL: URL, displayFrame: CGRect, pixelWidth: Int, pixelHeight: Int) {
         self.fileURL = fileURL
@@ -44,15 +45,26 @@ final class EventLogger {
         self.pixelHeight = Double(pixelHeight)
     }
 
-    func start(at hostTime: TimeInterval) {
+    func start(at hostTime: TimeInterval) throws {
         startClock = hostTime
-        FileManager.default.createFile(atPath: fileURL.path, contents: nil)
-        handle = try? FileHandle(forWritingTo: fileURL)
+
+        guard FileManager.default.createFile(atPath: fileURL.path, contents: nil) else {
+            throw RecordingError.writerSetup("Could not create events.jsonl.")
+        }
+
+        handle = try FileHandle(forWritingTo: fileURL)
         startCursorTimer()
         startEventTap()
+
+        if !tapActive {
+            FileHandle.standardError.write(
+                Data("AutoFrame warning: click tracking unavailable. Check privacy permissions.\n".utf8)
+            )
+        }
     }
 
-    func stop() {
+    @discardableResult
+    func stop() -> Error? {
         timer?.cancel()
         timer = nil
         if let tap = eventTap {
@@ -63,10 +75,25 @@ final class EventLogger {
         }
         runLoopSource = nil
         eventTap = nil
+        tapActive = false
+
         lock.lock()
-        try? handle?.close()
+        defer { lock.unlock() }
+
+        do {
+            try handle?.synchronize()
+        } catch {
+            if writeFailure == nil { writeFailure = error }
+        }
+
+        do {
+            try handle?.close()
+        } catch {
+            if writeFailure == nil { writeFailure = error }
+        }
+
         handle = nil
-        lock.unlock()
+        return writeFailure
     }
 
     // MARK: - Cursor samples
@@ -119,18 +146,30 @@ final class EventLogger {
             tapActive = false
             return
         }
-        eventTap = tap
-        tapActive = true
-        if let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) {
-            runLoopSource = source
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            CFMachPortInvalidate(tap)
+            tapActive = false
+            return
         }
+
+        eventTap = tap
+        runLoopSource = source
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        tapActive = CGEvent.tapIsEnabled(tap: tap)
     }
 
     fileprivate func handleTap(type: CGEventType, event: CGEvent) {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap = eventTap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+                tapActive = CGEvent.tapIsEnabled(tap: tap)
+            }
+            return
+        }
+
         let p = event.location
-        // Tap delivery is sub-millisecond; wall clock keeps us on the same timebase as cursor samples.
+        // Use the same host clock as cursor samples.
         let now = CACurrentMediaTime() - startClock
         let (x, y) = toPixel(p)
         switch type {
@@ -159,7 +198,11 @@ final class EventLogger {
         let line = String(format: "{\"t\":%.4f,\"type\":\"%@\",\"x\":%.1f,\"y\":%.1f}\n", t, type, x, y)
         guard let data = line.data(using: .utf8) else { return }
         lock.lock()
-        try? handle?.write(contentsOf: data)
+        do {
+            try handle?.write(contentsOf: data)
+        } catch {
+            if writeFailure == nil { writeFailure = error }
+        }
         lock.unlock()
     }
 }

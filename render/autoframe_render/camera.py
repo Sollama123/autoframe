@@ -273,7 +273,7 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
             continue
         # Keep the whole activity + margin inside the crop.
         fit = min_dim / max(2.0 * (c.spread + margin), 1.0)
-        z = max(1.25, min(max_zoom, fit))
+        z = min(max_zoom, max(1.25, fit))
         # The crop is a sliding window of the source frame, so vertical/square
         # exports follow the activity instead of staying nailed to screen centre.
         half_w, half_h = base.w / (2.0 * z), base.h / (2.0 * z)

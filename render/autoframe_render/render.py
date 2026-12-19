@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
+import tempfile
 import sys
 import time
 from pathlib import Path
@@ -52,6 +54,27 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+
+    if not math.isfinite(args.fps) or args.fps <= 0:
+        print("error: --fps must be a positive finite number", file=sys.stderr)
+        return 2
+
+    if not math.isfinite(args.zoom) or args.zoom < 1.0:
+        print("error: --zoom must be at least 1.0", file=sys.stderr)
+        return 2
+
+    if not math.isfinite(args.padding) or not 0 <= args.padding < 0.5:
+        print("error: --padding must be between 0 and 0.5 (exclusive upper bound)", file=sys.stderr)
+        return 2
+
+    if not math.isfinite(args.radius) or args.radius < 0:
+        print("error: --radius must be a non-negative finite number", file=sys.stderr)
+        return 2
+
+    if args.background.lower() != "none" and args.background not in GRADIENTS:
+        print("error: unknown background preset", file=sys.stderr)
+        return 2
+
     rec_dir = Path(args.recording).expanduser()
     if not rec_dir.is_dir():
         print(f"error: {rec_dir} is not a folder", file=sys.stderr)
@@ -90,6 +113,23 @@ def main(argv: list[str] | None = None) -> int:
     compositor = Compositor(events, plan, track, style)
 
     output = Path(args.output).expanduser() if args.output else rec_dir / "out.mp4"
+    protected = {
+        video.resolve(),
+        (rec_dir / "meta.json").resolve(),
+        (rec_dir / meta.get("eventsFile", "events.jsonl")).resolve(),
+    }
+
+    if output.resolve() in protected:
+        print("error: output cannot overwrite recording source files", file=sys.stderr)
+        return 2
+
+    if args.dump_camera:
+        dump_path = Path(args.dump_camera).expanduser()
+        if dump_path.resolve() in protected or dump_path.resolve() == output.resolve():
+            print("error: camera dump cannot overwrite source files or output video", file=sys.stderr)
+            return 2
+        dump_path.parent.mkdir(parents=True, exist_ok=True)
+
     output.parent.mkdir(parents=True, exist_ok=True)
 
     if args.dump_camera:
@@ -104,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
                 for i in range(0, len(track), step)
             ],
         }
-        Path(args.dump_camera).write_text(json.dumps(payload, indent=2))
+        dump_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     if not args.quiet:
         print(f"AutoFrame render: {video.name}  {events.width}x{events.height}  {events.duration:.2f}s  ->  {out_w}x{out_h} @ {fps:g} fps")
@@ -137,24 +177,53 @@ def main(argv: list[str] | None = None) -> int:
     frame_bytes = events.width * events.height * 3
     n_frames = len(track)
     rendered = 0
-    started = time.time()
+    started = time.perf_counter()
 
-    decoder = subprocess.Popen(decode_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=frame_bytes)
-    encoder = subprocess.Popen(encode_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=out_w * out_h * 3)
+    decode_errors = tempfile.TemporaryFile()
+    encode_errors = tempfile.TemporaryFile()
+
+    try:
+        decoder = subprocess.Popen(
+            decode_cmd,
+            stdout=subprocess.PIPE,
+            stderr=decode_errors,
+            bufsize=frame_bytes,
+        )
+        try:
+            encoder = subprocess.Popen(
+                encode_cmd,
+                stdin=subprocess.PIPE,
+                stderr=encode_errors,
+                bufsize=out_w * out_h * 3,
+            )
+        except OSError:
+            decoder.kill()
+            decoder.wait()
+            raise
+    except OSError as exc:
+        decode_errors.close()
+        encode_errors.close()
+        print(f"error: could not start ffmpeg: {exc}", file=sys.stderr)
+        return 1
+
     assert decoder.stdout is not None and encoder.stdin is not None
+    early_eof = False
+    partial_frame = False
 
     error: str | None = None
     try:
         for i in range(n_frames):
             buf = decoder.stdout.read(frame_bytes)
             if len(buf) < frame_bytes:
-                break  # video ended before the planned frame count
+                early_eof = True
+                partial_frame = bool(buf)
+                break
             frame = Image.frombytes("RGB", (events.width, events.height), buf)
             out_frame = compositor.render(frame, i)
             encoder.stdin.write(out_frame.tobytes())
             rendered += 1
             if not args.quiet and rendered % max(1, int(round(fps))) == 0:
-                el = max(time.time() - started, 1e-6)
+                el = max(time.perf_counter() - started, 1e-6)
                 print(f"  frame {rendered}/{n_frames}  ({rendered / el:.1f} fps render, {el:.0f}s elapsed)", flush=True)
     except BrokenPipeError:
         error = "encoder exited early"
@@ -163,11 +232,30 @@ def main(argv: list[str] | None = None) -> int:
             encoder.stdin.close()
         except BrokenPipeError:
             pass
-        if decoder.poll() is None:
+        if not early_eof and decoder.poll() is None:
             decoder.kill()
-        decoder.wait()
-        enc_err = encoder.stderr.read().decode("utf-8", "replace") if encoder.stderr else ""
+
+        dec_rc = decoder.wait()
+        decoder.stdout.close()
         enc_rc = encoder.wait()
+
+        decode_errors.seek(0)
+        encode_errors.seek(0)
+
+        dec_err = decode_errors.read().decode("utf-8", "replace")
+        enc_err = encode_errors.read().decode("utf-8", "replace")
+
+        decode_errors.close()
+        encode_errors.close()
+
+    if early_eof and (dec_rc != 0 or partial_frame or rendered < n_frames - 1):
+        print(
+            f"error: source video ended unexpectedly: decoded {rendered}/{n_frames} frames",
+            file=sys.stderr,
+        )
+        if dec_err.strip():
+            print(dec_err.strip(), file=sys.stderr)
+        return 1
 
     if rendered == 0:
         print("error: no frames were decoded from the source video", file=sys.stderr)
@@ -178,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
             print(enc_err.strip(), file=sys.stderr)
         return 1
 
-    el = max(time.time() - started, 1e-6)
+    el = max(time.perf_counter() - started, 1e-6)
     if not args.quiet:
         print(f"Done: {rendered} frames in {el:.1f}s ({rendered / el:.1f} fps) -> {output}")
     return 0

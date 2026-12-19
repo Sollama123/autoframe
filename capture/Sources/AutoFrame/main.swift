@@ -22,8 +22,10 @@ private func runHeadless(_ args: [String]) -> Never {
             try await controller.start(fps: fps, codec: codec)
             print("AutoFrame: recording \(fps) fps \(codec.rawValue) for \(seconds)s…")
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            let dir = await controller.stop()
-            print("AutoFrame: saved to \(dir?.path ?? "?")")
+            guard let dir = try await controller.stop() else {
+                throw RecordingError.writerSetup("No active recording was available to finish.")
+            }
+            print("AutoFrame: saved to \(dir.path)")
             exit(0)
         } catch {
             FileHandle.standardError.write(Data("AutoFrame: \(error.localizedDescription)\n".utf8))

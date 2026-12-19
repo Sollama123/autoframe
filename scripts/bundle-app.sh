@@ -27,9 +27,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>0.2.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
@@ -40,8 +40,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# Ad-hoc signature so macOS gives the bundle a stable identity for TCC permissions.
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+# Validate the bundle and fail visibly if ad-hoc signing fails.
+plutil -lint "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP"
+codesign --verify --strict --verbose=2 "$APP"
+
+echo "AutoFrame 0.2.0 — local development build"
+echo "Ad-hoc signed; not notarized."
+
 
 echo "Built $APP"
 echo "Open it with: open \"$(pwd)/$APP\""
