@@ -1,6 +1,7 @@
 """Per-frame compositor: camera crop, background, rounded corners, cursor, click rings."""
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -97,6 +98,7 @@ class Compositor:
         self.W, self.H = style.out_w, style.out_h
         self.base = plan.base
         self.click_events = sorted((c for c in events.clicks if c[0] >= -0.2), key=lambda c: c[0])
+        self.click_times = tuple(c[0] for c in self.click_events)
 
         if style.background is None:
             self.cx0, self.cy0, self.cw, self.ch = 0, 0, self.W, self.H
@@ -185,30 +187,83 @@ class Compositor:
 
     def _draw_rings(self, out: Image.Image, t: float, z: float,
                     left: float, top: float, cw_src: float, ch_src: float) -> Image.Image:
+        """Draw active click rings using a bounded transparent overlay."""
         life = 0.45
-        overlay: Image.Image | None = None
-        draw: ImageDraw.ImageDraw | None = None
-        for (ct, px, py) in self.click_events:
+
+        if not self.click_times:
+            return out
+
+        first = bisect_left(self.click_times, t - life)
+        last = bisect_right(self.click_times, t)
+
+        if first == last:
+            return out
+
+        width = max(2, int(round(self.H * 0.0045)))
+        base_r = 0.018 * self.H * (1.0 + 0.20 * (z - 1.0))
+        rings = []
+
+        for ct, px, py in self.click_events[first:last]:
             age = t - ct
             if age < 0.0 or age > life:
                 continue
+
             p = age / life
-            X, Y = self._to_canvas(px, py, left, top, cw_src, ch_src)
-            base_r = 0.018 * self.H * (1.0 + 0.20 * (z - 1.0))
-            ease = 1.0 - (1.0 - p) ** 2
-            r = base_r * (0.55 + 1.65 * ease)
             alpha = int(200 * (1.0 - p) ** 1.6)
+
             if alpha <= 3:
                 continue
-            if overlay is None:
-                overlay = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
-                draw = ImageDraw.Draw(overlay)
-            w = max(2, int(round(self.H * 0.0045)))
-            # Dark halo underneath so the ring stays visible on light UIs.
-            draw.ellipse([X - r, Y - r, X + r, Y + r], outline=(0, 0, 0, int(alpha * 0.32)), width=w + 2)
-            draw.ellipse([X - r, Y - r, X + r, Y + r], outline=(255, 255, 255, alpha), width=w)
-        if overlay is not None:
-            out.paste(overlay, (0, 0), overlay)
+
+            x, y = self._to_canvas(px, py, left, top, cw_src, ch_src)
+            ease = 1.0 - (1.0 - p) ** 2
+            radius = base_r * (0.55 + 1.65 * ease)
+
+            box = (
+                int(x - radius),
+                int(y - radius),
+                int(x + radius),
+                int(y + radius),
+            )
+
+            if box[2] < 0 or box[3] < 0 or box[0] >= self.W or box[1] >= self.H:
+                continue
+
+            rings.append((box, alpha))
+
+        if not rings:
+            return out
+
+        x0 = max(0, min(box[0] for box, _ in rings) - 2)
+        y0 = max(0, min(box[1] for box, _ in rings) - 2)
+        x1 = min(self.W, max(box[2] for box, _ in rings) + 3)
+        y1 = min(self.H, max(box[3] for box, _ in rings) + 3)
+
+        if x1 <= x0 or y1 <= y0:
+            return out
+
+        overlay = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+
+        for box, alpha in rings:
+            local = (
+                box[0] - x0,
+                box[1] - y0,
+                box[2] - x0,
+                box[3] - y0,
+            )
+
+            draw.ellipse(
+                local,
+                outline=(0, 0, 0, int(alpha * 0.32)),
+                width=width + 2,
+            )
+            draw.ellipse(
+                local,
+                outline=(255, 255, 255, alpha),
+                width=width,
+            )
+
+        out.paste(overlay, (x0, y0), overlay)
         return out
 
     def _draw_cursor(self, out: Image.Image, t: float, z: float,

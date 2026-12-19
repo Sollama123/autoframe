@@ -10,10 +10,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import subprocess
-import tempfile
 import sys
+import tempfile
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -50,6 +53,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--dump-camera", default=None, help="write the camera plan + samples to this JSON file")
     ap.add_argument("--quiet", action="store_true")
     return ap.parse_args(argv)
+
+
+def _render_bytes(compositor: Compositor, frame: Image.Image, index: int) -> bytes:
+    """Compose one frame and hand back raw RGB. Runs on worker threads."""
+    return compositor.render(frame, index).tobytes()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -160,6 +168,9 @@ def main(argv: list[str] | None = None) -> int:
         "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
     ]
 
+    frame_bytes = events.width * events.height * 3
+    n_frames = len(track)
+
     # ---- encoder: raw RGB frames + source audio -> mp4 ------------------- #
     encode_cmd = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
@@ -169,13 +180,14 @@ def main(argv: list[str] | None = None) -> int:
         "-c:v", args.encoder, "-preset", args.preset, "-crf", str(args.crf), "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",
         "-c:a", "aac", "-b:a", "192k",
-        "-shortest", str(output),
+        # Cut to the video's own length. (-shortest ends the mux as soon as the
+        # audio input runs out, which can stop ffmpeg while frames are still
+        # being written to stdin -> "encoder exited early".)
+        "-t", f"{n_frames / fps:.6f}", str(output),
     ]
     if args.encoder == "libx265":
         encode_cmd[encode_cmd.index("-movflags"):encode_cmd.index("-movflags")] = ["-tag:v", "hvc1"]
 
-    frame_bytes = events.width * events.height * 3
-    n_frames = len(track)
     rendered = 0
     started = time.perf_counter()
 
@@ -210,7 +222,25 @@ def main(argv: list[str] | None = None) -> int:
     early_eof = False
     partial_frame = False
 
+    # Compose frames on a small thread pool (Pillow releases the GIL for
+    # resize/paste), and write them to ffmpeg strictly in order. Frames are
+    # pure functions of (source frame, index), so the output is bit-identical
+    # to the single-threaded path.
+    workers = max(1, min(8, os.cpu_count() or 1))
+    in_flight = workers + 1
+    report_every = max(1, int(round(fps)))
+
+    def write_next() -> None:
+        nonlocal rendered
+        encoder.stdin.write(pending.popleft().result())
+        rendered += 1
+        if not args.quiet and rendered % report_every == 0:
+            el = max(time.perf_counter() - started, 1e-6)
+            print(f"  frame {rendered}/{n_frames}  ({rendered / el:.1f} fps render, {el:.0f}s elapsed)", flush=True)
+
     error: str | None = None
+    pending: deque = deque()
+    executor = ThreadPoolExecutor(max_workers=workers)
     try:
         for i in range(n_frames):
             buf = decoder.stdout.read(frame_bytes)
@@ -219,15 +249,16 @@ def main(argv: list[str] | None = None) -> int:
                 partial_frame = bool(buf)
                 break
             frame = Image.frombytes("RGB", (events.width, events.height), buf)
-            out_frame = compositor.render(frame, i)
-            encoder.stdin.write(out_frame.tobytes())
-            rendered += 1
-            if not args.quiet and rendered % max(1, int(round(fps))) == 0:
-                el = max(time.perf_counter() - started, 1e-6)
-                print(f"  frame {rendered}/{n_frames}  ({rendered / el:.1f} fps render, {el:.0f}s elapsed)", flush=True)
+            pending.append(executor.submit(_render_bytes, compositor, frame, i))
+            if len(pending) >= in_flight:
+                write_next()
+        while pending:
+            write_next()
     except BrokenPipeError:
         error = "encoder exited early"
     finally:
+        pending.clear()
+        executor.shutdown(wait=True, cancel_futures=True)
         try:
             encoder.stdin.close()
         except BrokenPipeError:

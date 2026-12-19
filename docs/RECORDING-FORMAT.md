@@ -36,6 +36,9 @@ rec-YYYYMMDD-HHmmss/
 
 - `display.frame*` are global display coordinates in **points** (top-left origin).
 - `display.pixel*` are the video's pixel dimensions (what the camera math uses).
+- `fps` is the requested maximum frame interval (30/60/120). ScreenCaptureKit delivers
+  frames when the screen updates, so the video is variable-frame-rate and its average
+  frame rate can be lower than `fps`; the renderer resamples to a constant output fps.
 - `videoStartOffset` = first frame PTS minus the wall clock that event timestamps
   start from. Subtracting it makes `t=0` the first decoded frame. Written at stop.
 - `clicksCaptured: false` means Accessibility wasn't granted, so there are no

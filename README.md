@@ -10,7 +10,7 @@ A free, local, open-source macOS screen recorder that captures high-frame-rate f
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
-[![Status](https://img.shields.io/badge/status-v0.1%20alpha-orange.svg)](#status--roadmap)
+[![Status](https://img.shields.io/badge/status-v0.2%20alpha-orange.svg)](#status--roadmap)
 
 ![AutoFrame auto-zoom demo](docs/hero.gif)
 
@@ -35,7 +35,7 @@ AutoFrame is the open version of that idea:
 
 | | |
 |---|---|
-| 🎥 **High-frame-rate capture** | ScreenCaptureKit at 30 / 60 / 120 fps, HEVC · H.264 · ProRes 422, system audio, main display, native pixel resolution. |
+| 🎥 **High-frame-rate capture** | ScreenCaptureKit at up to 30 / 60 / 120 fps, HEVC · H.264 · ProRes 422, system audio, main display, captured at the panel's full backing-store resolution (e.g. 2940×1912 on a 1470×956 pt Retina display). Frames arrive as the screen updates, so the source is variable-frame-rate — details under [Status & roadmap](#status--roadmap). |
 | 🖱️ **Cursor telemetry** | Pointer sampled at ~60 Hz + clicks and scrolls via a listen-only `CGEventTap` → `events.jsonl`. No keystrokes, no key codes, no text. The system cursor is hidden in the video and the renderer draws its own. |
 | 🎯 **Automatic camera** | Finds dwells (cursor parked ≥ 0.45 s) and click clusters, zooms 1.25–2×, and glides there with a critically damped spring (ω = 11 rad/s, ζ = 1, 0.30 s pre-roll). The crop is a sliding window always clamped inside the frame — vertical and square exports *follow the activity*, no black bars. |
 | ✨ **Studio finish** | Rounded corners, soft shadow, gradient backdrop (5 presets + full-bleed), scaled cursor sprite with white outline and shadow, expanding click rings. |
@@ -51,7 +51,7 @@ AutoFrame is the open version of that idea:
 | Runs locally / offline | Always | Yes (cloud only for sharing) |
 | Raw footage + cursor telemetry you can reuse | ✅ `video.mp4` + `events.jsonl` + `meta.json` | Finished export only |
 | Scriptable / headless render | ✅ one CLI command | App UI only |
-| Native capture at 120 fps, HEVC / ProRes | ✅ | ✅ |
+| Frame-rate settings up to 120 fps, HEVC / H.264 / ProRes | ✅ (only H.264 at 60 fps verified on hardware so far) | ✅ |
 | Timeline editor, mic/face cam, captions, motion blur | ❌ roadmap | ✅ |
 
 AutoFrame is not trying to clone the whole editor — it's the capture + auto-zoom + studio-frame core, open and scriptable.
@@ -180,10 +180,19 @@ docs/RECORDING-FORMAT.md   recording folder + telemetry format
 
 ## Status & roadmap
 
-**v0.1 alpha.** The capture app builds clean and the renderer is verified on synthetic recordings; end-to-end capture on a real display is the next thing to validate.
+**v0.2 alpha.** The full pipeline has been run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4.
 
-- [ ] Validate real-screen capture end-to-end (permissions, audio, 120 fps on 5K)
-- [ ] **GPU / Metal compositor** — the CPU path does ~8–15 fps at 1080p; `--fps 30` for quick previews
+Measured on that machine — H.264, 60 fps setting, 5 s test recording, default render flags (1080p60 output):
+
+- **Capture** — 2940×1912 (backing-store pixels), AAC 48 kHz stereo audio, cursor samples and clicks logged. ScreenCaptureKit is change-driven, so the video is variable-frame-rate: ~40–60 fps while a window was animating, ~20 fps on a still screen (the `fps` setting is a ceiling). The renderer resamples to a constant output fps (`-vf fps=60`), so renders are still 60 fps.
+- **Render** — **77–81 fps** with the threaded CPU compositor, up from **25 fps** single-threaded on the same recording (target was ≥ 30). Two runs produced identical files.
+
+Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, recording from the menu-bar UI, audio content, notarized distribution.
+
+- [x] Validate real-screen capture end-to-end on a Retina display (permissions, audio, telemetry, render)
+- [ ] Validate 120 fps, HEVC / ProRes and an external 5K display on real hardware
+- [x] **Threaded CPU compositor** — 77–81 fps at 1080p60 on Apple M5 (was ~25 fps single-threaded)
+- [ ] GPU / Metal compositor (only if the CPU path stops being enough)
 - [ ] Window capture, multi-display, area selection
 - [ ] Silence-cut / dead-air trimming from the audio track
 - [ ] Auto-captions (whisper) drawn with the same camera + cursor pipeline

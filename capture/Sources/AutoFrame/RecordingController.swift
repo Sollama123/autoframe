@@ -110,7 +110,9 @@ final class RecordingController {
         let startClock = CACurrentMediaTime()
         do {
             try logger.start(at: startClock)
-            try await engine.start(displayID: display.displayID)
+            try await engine.start(displayID: display.displayID,
+                                   pixelWidth: display.pixelWidth,
+                                   pixelHeight: display.pixelHeight)
         } catch {
             logger.stop()
             _ = await writer.finish()

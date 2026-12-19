@@ -1,0 +1,58 @@
+# Changelog
+
+## 0.2.0 — 2026-12-19
+
+First version where the whole pipeline was run on real capture on a Mac (Apple M5,
+macOS 27, built-in 2940×1912 Retina display).
+
+### Capture
+
+- **Fixed:** on Retina displays capture came out at 1× logical size (1470×956) because it
+  used `CGDisplayPixelsWide/High`, which are points on a scaled mode. The stream now uses the
+  display mode's backing-store size (2940×1912) and `meta.json` records the real
+  `display.pixelWidth/pixelHeight` and `scale` (2.0).
+- **Reliability:** recorder, telemetry and metadata errors are propagated instead of being
+  swallowed — the headless CLI exits non-zero and the menu bar shows an alert when a recording
+  cannot be finalised. Invalid, non-numeric, duplicate or out-of-order video PTS are dropped and
+  counted; audio buffers before session start are skipped; the event tap is re-enabled when
+  macOS disables it; `events.jsonl` write errors fail the recording; `meta.json` write failures
+  throw; recording folders are never reused; missing Screen Recording permission fails with an
+  instruction message; finishing prints `frameCount / dropped / audioBuffers`.
+- **Verified on real hardware** (5 s probe, 60 fps setting, H.264): 2940×1912 video, AAC 48 kHz
+  stereo audio, ~60 Hz cursor samples, clicks captured (`clicksCaptured: true`), 0 reported drops.
+- **Known:** ScreenCaptureKit delivers frames when the screen changes, so recordings are
+  variable-frame-rate — measured ~40–60 fps while an ffplay window animated and ~20 fps on a
+  still screen (the `fps` setting is a ceiling). The renderer resamples with `-vf fps=<out fps>`.
+
+### Renderer
+
+- **Speed:** frames are composed on a thread pool (up to 8 workers; Pillow releases the GIL in
+  resize/paste) and written to ffmpeg in order. Default-flags 1080p60 render of a 2940×1912
+  recording: **25.0 fps → 77–81 fps** on Apple M5 (target ≥ 30). Two runs are byte-identical
+  (same md5).
+- **Fixed:** the encode step could fail at the end with `encoder exited early` because
+  `-shortest` ended ffmpeg as soon as the audio input ran out. The output is now cut with
+  `-t <video duration>`.
+- **Fixed:** `--zoom` values below 1.25 were silently raised to 1.25.
+- **Fixed:** click rings draw into a bounded transparent overlay around the rings instead of
+  allocating a full-canvas RGBA layer every frame.
+- **CLI:** validates `--fps / --zoom / --padding / --radius / --background`; refuses an `-o` or
+  `--dump-camera` that would overwrite the source video, `meta.json` or `events.jsonl`; reports
+  ffmpeg launch/decode/encode errors with stderr; errors when the source video ends short of
+  the planned frame count; output timing uses `perf_counter`.
+- **Tests:** 9 camera + 6 reliability + 2 compositor pixel tests = 17
+  (`python -m unittest discover -s tests -v`).
+- Version 0.2.0 in the app bundle, `autoframe_render.__version__` and `pyproject.toml`;
+  `bundle-app.sh` lints the plist and verifies the ad-hoc signature, failing if either fails.
+
+### Not verified yet
+
+120 fps, HEVC and ProRes captures; external/5K displays; recording from the menu-bar UI
+(⌘⇧R); audio content (only that the AAC track exists and has the right duration);
+signed/notarized public distribution.
+
+## 0.1.0
+
+Initial alpha: ScreenCaptureKit menu-bar capture app + headless CLI, `events.jsonl` /
+`meta.json` telemetry, Python auto-zoom renderer (spring camera, backdrops, cursor, click
+rings), 9 camera unit tests, synthetic demo generator, CI.

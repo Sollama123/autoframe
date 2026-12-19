@@ -21,7 +21,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         super.init()
     }
 
-    func start(displayID: CGDirectDisplayID) async throws {
+    func start(displayID: CGDirectDisplayID, pixelWidth: Int, pixelHeight: Int) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
             throw RecordingError.screenCapture("No display available to capture")
@@ -29,9 +29,11 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
         let filter = SCContentFilter(display: display, excludingWindows: [])
 
+        // Capture at the backing-store resolution (pixelWidth/Height from the
+        // display mode), not CGDisplayPixelsWide, which is in points on Retina.
         let config = SCStreamConfiguration()
-        config.width = max(2, CGDisplayPixelsWide(displayID) & ~1)
-        config.height = max(2, CGDisplayPixelsHigh(displayID) & ~1)
+        config.width = max(2, pixelWidth & ~1)
+        config.height = max(2, pixelHeight & ~1)
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, fps)))
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.showsCursor = false
@@ -87,8 +89,11 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     static func mainDisplaySnapshot() -> (displayID: CGDirectDisplayID, frame: CGRect, pixelWidth: Int, pixelHeight: Int) {
         let id = CGMainDisplayID()
         let frame = CGDisplayBounds(id)
-        let pw = max(2, CGDisplayPixelsWide(id) & ~1)
-        let ph = max(2, CGDisplayPixelsHigh(id) & ~1)
+        // CGDisplayPixelsWide/High report points on a scaled Retina mode; the
+        // backing store (what the video should contain) is the mode's pixel size.
+        let mode = CGDisplayCopyDisplayMode(id)
+        let pw = max(2, (mode?.pixelWidth ?? CGDisplayPixelsWide(id)) & ~1)
+        let ph = max(2, (mode?.pixelHeight ?? CGDisplayPixelsHigh(id)) & ~1)
         return (id, frame, pw, ph)
     }
 }
