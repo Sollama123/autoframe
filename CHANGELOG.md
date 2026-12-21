@@ -22,11 +22,22 @@
 - Clearer Screen Recording permission message with numbered recovery steps
   (`RecordingController.start`). Confidence in the capture layer is otherwise captured
   in the v0.3 engineering brief; no capture behaviour changed.
+- Ignore key-repeat events for the ⌘⇧R hotkey (`AppDelegate.installHotKey`): holding
+  the shortcut no longer starts and immediately stops a recording.
+- Offline tests for the capture package (`capture/Tests/AutoFrameTests`, `swift test`):
+  synthesized video frames + PCM audio are written through the real `Recorder` for
+  H.264, HEVC and ProRes (skipped when VideoToolbox has no encoder for that codec) and
+  read back with AVFoundation; plus recording-format v1 meta.json keys, codec/file
+  mapping, bitrate scaling, drop/duplicate accounting, empty-session failure and
+  display-point → pixel mapping. No screen capture, permissions or display needed.
+  Their output files were also rendered by the Python renderer (HEVC, H.264 and ProRes
+  422 `.mov`, 16:9 and 9:16, AAC preserved).
 
 ### Packaging and CI
 
 - Version 0.3.0 in the app bundle, `autoframe_render.__version__` and `pyproject.toml`.
 - CI: new HEVC/hvc1 + AAC smoke render on the audio-bearing `make_fixture.py` recording.
+- CI: `swift test --package-path capture` in the capture job.
 
 ### Verification pending
 

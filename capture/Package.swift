@@ -15,6 +15,11 @@ let package = Package(
                 .linkedFramework("CoreGraphics"),
                 .linkedFramework("ApplicationServices"),
             ]
-        )
+        ),
+        .testTarget(
+            name: "AutoFrameTests",
+            dependencies: ["AutoFrame"],
+            path: "Tests/AutoFrameTests"
+        ),
     ]
 )

@@ -209,9 +209,9 @@
             <span class="stat-note">Backing-store resolution of a built-in Retina display</span>
           </div>
           <div class="stat">
-            <span class="stat-value">38</span>
+            <span class="stat-value">45</span>
             <span class="stat-label">unit tests, offline</span>
-            <span class="stat-note">Camera math, FFmpeg builders and edge cases — no network</span>
+            <span class="stat-note">Camera math, FFmpeg builders, capture writer — no network</span>
           </div>
           <div class="stat">
             <span class="stat-value">0</span>
@@ -630,7 +630,7 @@ open dist/AutoFrame.app</code></pre>
               <ul role="list">
                 <li><strong>Capture</strong> — 25 s recording, 697 frames (mean 27.8 fps, variable), 0 reported drops, AAC 48 kHz stereo audio.</li>
                 <li><strong>Render</strong> — 1502 frames in 15.0 s = <strong>100.4 fps</strong>; 77–81 fps on a 5 s probe that was 25 fps single-threaded before threading. Repeat runs were md5-identical.</li>
-                <li><strong>Tests</strong> — 38 unit tests, offline, including parked-cursor and FFmpeg-builder regressions.</li>
+                <li><strong>Tests</strong> — 45 unit tests, offline: 38 renderer (incl. parked-cursor and FFmpeg-builder regressions) and 7 capture-writer tests that synthesize frames + audio and write H.264 / HEVC / ProRes through the app's real recorder.</li>
               </ul>
             </div>
             <p class="footnote">The capture file is variable-frame-rate by design — the fps setting is a ceiling; the renderer resamples to a constant output rate. Read the <a href="https://github.com/Sollama123/autoframe/blob/main/docs/RECORDING-FORMAT.md" target="_blank" rel="noopener">recording format</a>.</p>

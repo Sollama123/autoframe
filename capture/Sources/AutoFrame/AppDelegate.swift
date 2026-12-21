@@ -138,12 +138,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installHotKey() {
         // ⌘⇧R. Global monitoring needs Accessibility; without it the menu still works.
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 15, event.modifierFlags.contains([.command, .shift]) {
+            // Ignore key repeat: holding ⌘⇧R must not start and immediately stop.
+            if event.keyCode == 15, !event.isARepeat, event.modifierFlags.contains([.command, .shift]) {
                 DispatchQueue.main.async { self?.toggleRecording() }
             }
         }
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 15, event.modifierFlags.contains([.command, .shift]) {
+            if event.keyCode == 15, !event.isARepeat, event.modifierFlags.contains([.command, .shift]) {
                 self?.toggleRecording()
                 return nil
             }

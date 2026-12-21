@@ -41,7 +41,7 @@ AutoFrame is the open version of that idea:
 | 🎯 **Automatic camera** | Finds dwells (cursor parked ≥ 0.45 s) and click clusters, zooms 1.25–2×, and glides there with a critically damped spring (ω = 11 rad/s, ζ = 1, 0.30 s pre-roll). The crop is a sliding window always clamped inside the frame — vertical and square exports *follow the activity*, no black bars. |
 | ✨ **Studio finish** | Rounded corners, soft shadow, gradient backdrop (5 presets + full-bleed), scaled cursor sprite with white outline and shadow, expanding click rings. |
 | 📐 **Any aspect** | Render the same recording as `16:9`, `4:5`, `9:16`, `1:1` or `source`, at any fps. |
-| 🧪 **Tested offline** | Pure-math unit tests for the camera, plus synthetic fixture generators so the renderer can be tuned without recording a screen. |
+| 🧪 **Tested offline** | 45 tests that need no screen: pure-math camera tests, synthetic fixture generators, and capture tests that write synthesized frames + audio through the real recorder (H.264 / HEVC / ProRes). |
 
 ## Comparison
 
@@ -166,6 +166,7 @@ capture/                   Swift package: menu-bar app + headless CLI
     RecordingController.swift  folders, permissions, meta.json, start/stop
     AppDelegate.swift          menu-bar UI + ⌘⇧R + live timer
     main.swift                 entry point, --headless capture mode
+  Tests/AutoFrameTests/        offline tests: synthesized frames + audio -> AVAssetWriter (no capture)
 render/                    Python auto-zoom renderer
   autoframe_render/
     camera.py                  events -> zoom plan -> spring camera track
@@ -178,7 +179,7 @@ scripts/bundle-app.sh      builds + ad-hoc signs dist/AutoFrame.app
 docs/RECORDING-FORMAT.md   recording folder + telemetry format
 site/                      static marketing site (GitHub Pages, hand-written HTML/CSS/JS, no build step)
   check.py                 static checks: local assets, anchors, sprite ids, no third-party loads
-.github/workflows/ci.yml   renderer tests + smoke renders, site check, Swift build
+.github/workflows/ci.yml   renderer tests + smoke renders, site check, Swift build + capture tests
 ```
 
 ## Status & roadmap
@@ -221,7 +222,7 @@ The app is ad-hoc signed, not notarized. Public distribution requires Developer 
 Issues and PRs are welcome — this is a small codebase, so changes are easy to reason about.
 
 - Renderer changes: run `python -m unittest discover -s tests` from `render/` and re-run `tools/make_demo.py` → render to check the look.
-- Capture changes: `swift build --package-path capture` must stay clean (warnings are fine).
+- Capture changes: `swift build --package-path capture` must stay clean (warnings are fine), and `swift test --package-path capture` exercises the recorder, recording format and event mapping offline — no screen capture or permissions needed.
 - Site changes: `python3 site/check.py` (also run in CI), and preview locally with `python3 -m http.server 8765 --directory site`. Keep it static and dependency-free — no CDNs, no third-party fonts or trackers.
 - Keep it dependency-light: stdlib + numpy/Pillow on the Python side, no third-party Swift packages.
 

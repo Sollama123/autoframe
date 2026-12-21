@@ -186,7 +186,8 @@ final class EventLogger {
 
     // MARK: - Encoding
 
-    private func toPixel(_ p: CGPoint) -> (Double, Double) {
+    /// Display points (global, top-left origin) -> recording pixels, clamped.
+    func toPixel(_ p: CGPoint) -> (Double, Double) {
         let nx = Double(p.x - displayFrame.minX) / Double(max(displayFrame.width, 1))
         let ny = Double(p.y - displayFrame.minY) / Double(max(displayFrame.height, 1))
         let cx = min(max(nx, 0.0), 1.0)
