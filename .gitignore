@@ -13,6 +13,7 @@ __pycache__/
 *.mp4
 *.mov
 !docs/**/*.mp4
+!site/**/*.mp4
 
 # macOS
 .DS_Store

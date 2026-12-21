@@ -48,6 +48,18 @@ jobs:
           PY
         working-directory: render
 
+  site:
+    name: Site (static checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Check site
+        run: python3 site/check.py
+
   capture:
     name: Capture app (Swift build)
     # macOS arm64 runners were capacity-queued for 15+ min; the Intel pool is not.

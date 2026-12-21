@@ -7,6 +7,7 @@
 A free, local, open-source macOS screen recorder that captures high-frame-rate footage *plus* cursor telemetry — then renders it with a camera that automatically zooms into what you're doing.
 
 [![CI](https://github.com/Sollama123/autoframe/actions/workflows/ci.yml/badge.svg)](https://github.com/Sollama123/autoframe/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/website-sollama123.github.io%2Fautoframe-8f90ff.svg)](https://sollama123.github.io/autoframe/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
@@ -175,7 +176,9 @@ render/                    Python auto-zoom renderer
   tools/make_fixture.py        minimal lavfi fixture
 scripts/bundle-app.sh      builds + ad-hoc signs dist/AutoFrame.app
 docs/RECORDING-FORMAT.md   recording folder + telemetry format
-.github/workflows/ci.yml   renderer unit tests + smoke render, Swift build
+site/                      static marketing site (GitHub Pages, hand-written HTML/CSS/JS, no build step)
+  check.py                 static checks: local assets, anchors, sprite ids, no third-party loads
+.github/workflows/ci.yml   renderer tests + smoke renders, site check, Swift build
 ```
 
 ## Status & roadmap
@@ -219,6 +222,7 @@ Issues and PRs are welcome — this is a small codebase, so changes are easy to 
 
 - Renderer changes: run `python -m unittest discover -s tests` from `render/` and re-run `tools/make_demo.py` → render to check the look.
 - Capture changes: `swift build --package-path capture` must stay clean (warnings are fine).
+- Site changes: `python3 site/check.py` (also run in CI), and preview locally with `python3 -m http.server 8765 --directory site`. Keep it static and dependency-free — no CDNs, no third-party fonts or trackers.
 - Keep it dependency-light: stdlib + numpy/Pillow on the Python side, no third-party Swift packages.
 
 ## License
