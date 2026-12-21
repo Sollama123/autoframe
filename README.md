@@ -92,7 +92,7 @@ A `record.circle` icon appears in the menu bar. Click it to open the recording p
 
 ### 2. Record
 
-Open the panel from the menu-bar icon. Pick frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 / ProRes 422), then press **Start Recording** — or hit **⌘⇧R** from any app. Stop with the button or **⌘⇧R** again; Finder reveals the recording folder. The panel also shows live permission status, your three most recent recordings (click one to reveal it in Finder) and a shortcut to the recordings folder. Frame rate and codec are locked while recording.
+Open the panel from the menu-bar icon. Pick frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 / ProRes 422), then press **Start Recording** — or hit **⌘⇧R** from any app. Stop with the button or **⌘⇧R** again; Finder reveals the recording folder. The panel also shows live permission status, your three most recent recordings (click one to reveal it in Finder) and a shortcut to the recordings folder. Frame rate and codec are locked while recording. The panel is styled after the website (`site/styles.css`): near-black with indigo / violet glows and a faint dot grid in dark mode, warm paper in light mode, the site's logo mark and gradient pill buttons.
 
 ```
 ~/Movies/AutoFrame/rec-YYYYMMDD-HHmmss/

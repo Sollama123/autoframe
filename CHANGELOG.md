@@ -55,6 +55,16 @@
   - Capture parameters are captured at start, so picking a different fps/codec in the
     panel can never desync an active recording; no changes to the recording format v1
     or the CLI flags.
+- The panel is styled after the AutoFrame website (`site/styles.css`): colours are the
+  site's tokens in both themes — near-black `#06060a` with indigo / violet / sky glows
+  and the faint dot grid from the hero, or the warm-paper light theme (`#faf9f6`); the
+  app mark redraws `site/favicon.svg` (indigo→violet tile, viewfinder brackets, centre
+  dot); labels are mono uppercase like the site's eyebrow/kicker text; selected
+  fps/codec segments use the site's accent-tinted ring chip; the record button is the
+  site's `.btn-primary` pill (indigo → violet → fuchsia, glow, press scale); footer
+  buttons are ghost pills; the recording state uses rose (`#fb7185 → #e11d48`, light:
+  `#e11d48 → #be123c`). Codec notes were shortened to fit one line
+  (`"Small files, 10-bit friendly — video.mp4"`, …).
 - Popover tests (`capture/Tests/AutoFrameTests/PopoverTests.swift`, offline): elapsed
   formatting, codec names/file notes, newest-first recent list + tolerant `meta.json`
   summaries, `NSHostingController.sizeThatFits` width/height bounds for idle and
