@@ -33,6 +33,37 @@
   Their output files were also rendered by the Python renderer (HEVC, H.264 and ProRes
   422 `.mov`, 16:9 and 9:16, AAC preserved).
 
+### App UI
+
+- The menu-bar menu is replaced by a SwiftUI popover panel (`PopoverView`, hosted in
+  `NSPopover` from `AppDelegate`; state in `RecordingModel`). Click the status item to
+  open it, right-click for a small menu with *Quit*. Still system SwiftUI/AppKit only —
+  no third-party packages — and it follows light/dark mode.
+  - Header with app mark and a *Ready* badge, or a pulsing red `REC m:ss` badge while
+    recording; the status item also tints red and shows the elapsed time.
+  - Large *Start Recording* / *Stop Recording* button (gradient, press feedback, spinner
+    while busy) with an inline timer chip; the ⌘⇧R key hint stays visible.
+  - Segmented pickers for frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 /
+    ProRes) with a one-line codec note; both are dimmed and locked while recording.
+  - Permissions section: Screen Recording and Accessibility each show granted (green)
+    or missing (amber) with an *Open Settings ›* row that jumps to the right pane.
+    State refreshes when the popover opens and when the app becomes active again.
+  - Recent recordings (up to three, newest first): folder name, duration · frames ·
+    codec from `meta.json` (tolerant of an in-progress or missing file); click reveals
+    it in Finder. Footer buttons for the recordings folder and Quit (quits gracefully,
+    finalizing an active recording first).
+  - Capture parameters are captured at start, so picking a different fps/codec in the
+    panel can never desync an active recording; no changes to the recording format v1
+    or the CLI flags.
+- Popover tests (`capture/Tests/AutoFrameTests/PopoverTests.swift`, offline): elapsed
+  formatting, codec names/file notes, newest-first recent list + tolerant `meta.json`
+  summaries, `NSHostingController.sizeThatFits` width/height bounds for idle and
+  recording-with-recents states, and optional PNG snapshots rendered with SwiftUI
+  `ImageRenderer` when `AF_SNAPSHOT_DIR` is set (light/dark × idle/recording).
+- Swift tests now 7 capture-writer + 7 popover = 14; 52 including the 38 renderer tests.
+- Not yet exercised with a real click on screen: opening the popover, permission rows,
+  recent-row reveal and the live recording flow.
+
 ### Packaging and CI
 
 - Version 0.3.0 in the app bundle, `autoframe_render.__version__` and `pyproject.toml`.

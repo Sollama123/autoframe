@@ -41,7 +41,7 @@ AutoFrame is the open version of that idea:
 | 🎯 **Automatic camera** | Finds dwells (cursor parked ≥ 0.45 s) and click clusters, zooms 1.25–2×, and glides there with a critically damped spring (ω = 11 rad/s, ζ = 1, 0.30 s pre-roll). The crop is a sliding window always clamped inside the frame — vertical and square exports *follow the activity*, no black bars. |
 | ✨ **Studio finish** | Rounded corners, soft shadow, gradient backdrop (5 presets + full-bleed), scaled cursor sprite with white outline and shadow, expanding click rings. |
 | 📐 **Any aspect** | Render the same recording as `16:9`, `4:5`, `9:16`, `1:1` or `source`, at any fps. |
-| 🧪 **Tested offline** | 45 tests that need no screen: pure-math camera tests, synthetic fixture generators, and capture tests that write synthesized frames + audio through the real recorder (H.264 / HEVC / ProRes). |
+| 🧪 **Tested offline** | 52 tests that need no screen: pure-math camera tests, synthetic fixture generators, capture tests that write synthesized frames + audio through the real recorder (H.264 / HEVC / ProRes), and popover tests that render the panel offscreen (light + dark, idle + recording). |
 
 ## Comparison
 
@@ -83,16 +83,16 @@ Requirements: macOS 13+, Swift 5.9+ (Command Line Tools are enough), Python 3.10
 open dist/AutoFrame.app
 ```
 
-A `record.circle` icon appears in the menu bar. On first launch macOS will ask for:
+A `record.circle` icon appears in the menu bar. Click it to open the recording panel (right-click for a tiny menu with *Quit*). On first launch macOS will ask for:
 
 - **Screen Recording** — needed to capture.
-- **Accessibility** — needed for click/scroll telemetry and the ⌘⇧R hotkey. Dwell-based zooms still work without it; the menu has shortcuts to both settings panes.
+- **Accessibility** — adds click/scroll telemetry and the global ⌘⇧R hotkey. Dwell-based zooms still work without it; the panel links straight to both settings panes when a permission is missing.
 
 > The app is ad-hoc signed, not notarized. If macOS blocks the first open, right-click → Open, or `xattr -dr com.apple.quarantine dist/AutoFrame.app`.
 
 ### 2. Record
 
-Pick frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 / ProRes 422) from the menu, then hit **⌘⇧R** (or *Start Recording*). Stop with **⌘⇧R** again — Finder opens the recording folder:
+Open the panel from the menu-bar icon. Pick frame rate (30 / 60 / 120 fps) and codec (HEVC / H.264 / ProRes 422), then press **Start Recording** — or hit **⌘⇧R** from any app. Stop with the button or **⌘⇧R** again; Finder reveals the recording folder. The panel also shows live permission status, your three most recent recordings (click one to reveal it in Finder) and a shortcut to the recordings folder. Frame rate and codec are locked while recording.
 
 ```
 ~/Movies/AutoFrame/rec-YYYYMMDD-HHmmss/
@@ -164,9 +164,12 @@ capture/                   Swift package: menu-bar app + headless CLI
     Recorder.swift             AVAssetWriter (HEVC / H.264 / ProRes, AAC audio, drop counting)
     EventLogger.swift          cursor samples + click/scroll event tap
     RecordingController.swift  folders, permissions, meta.json, start/stop
-    AppDelegate.swift          menu-bar UI + ⌘⇧R + live timer
+    RecordingModel.swift       popover state + actions, recent-recording summaries (pure helpers)
+    PopoverView.swift          SwiftUI panel: record button, fps/codec pickers, permissions, recents
+    AppDelegate.swift          status item + NSPopover hosting + right-click menu + ⌘⇧R
     main.swift                 entry point, --headless capture mode
-  Tests/AutoFrameTests/        offline tests: synthesized frames + audio -> AVAssetWriter (no capture)
+  Tests/AutoFrameTests/        offline tests: recorder round-trip (synthesized frames + audio),
+                               event mapping, popover model helpers + offscreen layout/snapshots
 render/                    Python auto-zoom renderer
   autoframe_render/
     camera.py                  events -> zoom plan -> spring camera track

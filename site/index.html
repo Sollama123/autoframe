@@ -209,9 +209,9 @@
             <span class="stat-note">Backing-store resolution of a built-in Retina display</span>
           </div>
           <div class="stat">
-            <span class="stat-value">45</span>
+            <span class="stat-value">52</span>
             <span class="stat-label">unit tests, offline</span>
-            <span class="stat-note">Camera math, FFmpeg builders, capture writer — no network</span>
+            <span class="stat-note">Camera math, FFmpeg builders, capture writer, popover layout — no network</span>
           </div>
           <div class="stat">
             <span class="stat-value">0</span>
@@ -513,7 +513,7 @@ open /tmp/af-demo/out.mp4</code></pre>
                 <pre><code>./scripts/bundle-app.sh
 open dist/AutoFrame.app</code></pre>
               </div>
-              <p class="hint">A record-circle icon appears in the menu bar; start and stop with <kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd>. First launch asks for Screen Recording; Accessibility is optional (click/scroll telemetry and the hotkey). Ad-hoc signed, not notarized yet.</p>
+              <p class="hint">A record-circle icon appears in the menu bar. Click it for the recording panel — start/stop button with live timer, frame rate and codec pickers, permission status and recent recordings — or start and stop from any app with <kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd>. Right-click the icon to quit. First launch asks for Screen Recording; Accessibility is optional (click/scroll telemetry and the hotkey). Ad-hoc signed, not notarized yet.</p>
             </div>
           </div>
 
@@ -630,7 +630,7 @@ open dist/AutoFrame.app</code></pre>
               <ul role="list">
                 <li><strong>Capture</strong> — 25 s recording, 697 frames (mean 27.8 fps, variable), 0 reported drops, AAC 48 kHz stereo audio.</li>
                 <li><strong>Render</strong> — 1502 frames in 15.0 s = <strong>100.4 fps</strong>; 77–81 fps on a 5 s probe that was 25 fps single-threaded before threading. Repeat runs were md5-identical.</li>
-                <li><strong>Tests</strong> — 45 unit tests, offline: 38 renderer (incl. parked-cursor and FFmpeg-builder regressions) and 7 capture-writer tests that synthesize frames + audio and write H.264 / HEVC / ProRes through the app's real recorder.</li>
+                <li><strong>Tests</strong> — 52 unit tests, offline: 38 renderer (incl. parked-cursor and FFmpeg-builder regressions), 7 capture-writer tests that synthesize frames + audio and write H.264 / HEVC / ProRes through the app's real recorder, and 7 popover tests (model helpers, layout bounds, offscreen light/dark snapshots).</li>
               </ul>
             </div>
             <p class="footnote">The capture file is variable-frame-rate by design — the fps setting is a ceiling; the renderer resamples to a constant output rate. Read the <a href="https://github.com/Sollama123/autoframe/blob/main/docs/RECORDING-FORMAT.md" target="_blank" rel="noopener">recording format</a>.</p>

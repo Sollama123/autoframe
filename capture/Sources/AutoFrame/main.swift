@@ -43,7 +43,9 @@ AutoFrame — auto-zoom screen recorder (macOS)
 
 Menu bar app:
     Build with scripts/bundle-app.sh, then open dist/AutoFrame.app
-    Start/stop with ⌘⇧R or the menu bar icon. Recordings land in ~/Movies/AutoFrame.
+    Click the menu-bar icon for the recording panel (frame rate, codec, permissions,
+    recent recordings); start/stop with the button or ⌘⇧R. Right-click the icon to quit.
+    Recordings land in ~/Movies/AutoFrame.
 
 Headless capture (same engine, no UI):
     AutoFrame --seconds 8 --fps 120 --codec hevc --out ~/Movies/AutoFrame
@@ -67,8 +69,13 @@ if arguments.contains("--headless") || arguments.contains("--seconds") {
     runHeadless(arguments)
 }
 
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.setActivationPolicy(.accessory)
-app.run()
+// Top-level code runs on the main thread but is not MainActor-isolated in
+// Swift 5 mode; the delegate is. `app.run()` never returns, so the delegate
+// stays alive for the lifetime of the process.
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    app.run()
+}
