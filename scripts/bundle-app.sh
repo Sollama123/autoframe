@@ -27,9 +27,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.2.0</string>
+	<string>0.3.0</string>
 	<key>CFBundleVersion</key>
-	<string>0.2.0</string>
+	<string>0.3.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
@@ -45,7 +45,7 @@ plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 
-echo "AutoFrame 0.2.0 — local development build"
+echo "AutoFrame 0.3.0 — local development build"
 echo "Ad-hoc signed; not notarized."
 
 

@@ -27,6 +27,26 @@ jobs:
           python -m autoframe_render /tmp/af-demo -o /tmp/af-demo/out.mp4 --fps 15 --aspect source --quiet
           ffprobe -v error -show_entries stream=codec_name,width,height -of compact /tmp/af-demo/out.mp4
         working-directory: render
+      - name: HEVC + AAC smoke (fixture with audio, libx265)
+        run: |
+          python tools/make_fixture.py /tmp/af-audio
+          python -m autoframe_render /tmp/af-audio -o /tmp/af-audio/hevc.mp4 --encoder libx265 --preset ultrafast --fps 15 --aspect source --quiet
+          python - <<'PY'
+          import json, subprocess
+          info = json.loads(subprocess.check_output([
+              "ffprobe", "-v", "error", "-show_streams", "-of", "json", "/tmp/af-audio/hevc.mp4",
+          ]))
+          streams = info["streams"]
+          video = next(s for s in streams if s["codec_type"] == "video")
+          audio = next(s for s in streams if s["codec_type"] == "audio")
+          assert video["codec_name"] == "hevc", video
+          assert video["codec_tag_string"] == "hvc1", video
+          assert video["width"] == 1280 and video["height"] == 720, video
+          assert video["avg_frame_rate"] == "15/1", video
+          assert audio["codec_name"] == "aac", audio
+          print("HEVC hvc1 + AAC smoke passed")
+          PY
+        working-directory: render
 
   capture:
     name: Capture app (Swift build)

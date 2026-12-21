@@ -53,7 +53,16 @@ final class RecordingController {
         // capture; Accessibility is only needed for click telemetry.
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
             throw RecordingError.screenCapture(
-                "Screen recording permission is required. Enable AutoFrame or Terminal in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it."
+                """
+                AutoFrame needs Screen Recording permission.
+
+                1. Open System Settings → Privacy & Security → Screen & System Audio Recording.
+                2. Enable AutoFrame (or Terminal, for command-line recording).
+                3. Quit and reopen the application if macOS asks you to.
+                4. Choose Start Recording again.
+
+                No recording has been started.
+                """
             )
         }
         if !AXIsProcessTrusted() && !Self.promptedAccessibility {

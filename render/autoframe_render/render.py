@@ -23,6 +23,7 @@ from PIL import Image
 
 from .camera import build_plan, camera_track, describe_plan, load_recording, plan_as_dict
 from .compose import GRADIENTS, Compositor, Style
+from .pipeline import build_decode_cmd, build_encode_cmd, worker_limits
 
 PRESETS: dict[str, tuple[int, int] | None] = {
     "16:9": (1920, 1080),
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
                   padding=args.padding, radius=args.radius)
 
     plan = build_plan(events, out_w, out_h, max_zoom=args.zoom)
-    fps = max(1.0, float(args.fps))
+    fps = float(args.fps)
     track = camera_track(plan, events.duration, fps)
     compositor = Compositor(events, plan, track, style)
 
@@ -160,33 +161,18 @@ def main(argv: list[str] | None = None) -> int:
             print("  " + line)
         print(f"  {len(track)} frames, backdrop: {background or 'none'}, output: {output}")
 
-    # ---- decoder: source video -> raw RGB frames at output fps ----------- #
-    decode_cmd = [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
-        "-i", str(video),
-        "-vf", f"fps={fps:g}",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
-    ]
-
     frame_bytes = events.width * events.height * 3
     n_frames = len(track)
 
+    # ---- decoder: source video -> raw RGB frames at output fps ----------- #
+    decode_cmd = build_decode_cmd(video, fps)
+
     # ---- encoder: raw RGB frames + source audio -> mp4 ------------------- #
-    encode_cmd = [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{out_w}x{out_h}", "-r", f"{fps:g}", "-i", "pipe:0",
-        "-i", str(video),
-        "-map", "0:v:0", "-map", "1:a:0?",
-        "-c:v", args.encoder, "-preset", args.preset, "-crf", str(args.crf), "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        "-c:a", "aac", "-b:a", "192k",
-        # Cut to the video's own length. (-shortest ends the mux as soon as the
-        # audio input runs out, which can stop ffmpeg while frames are still
-        # being written to stdin -> "encoder exited early".)
-        "-t", f"{n_frames / fps:.6f}", str(output),
-    ]
-    if args.encoder == "libx265":
-        encode_cmd[encode_cmd.index("-movflags"):encode_cmd.index("-movflags")] = ["-tag:v", "hvc1"]
+    encode_cmd = build_encode_cmd(
+        video=video, output=output, out_w=out_w, out_h=out_h,
+        fps=fps, n_frames=n_frames, encoder=args.encoder,
+        preset=args.preset, crf=args.crf,
+    )
 
     rendered = 0
     started = time.perf_counter()
@@ -226,8 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     # resize/paste), and write them to ffmpeg strictly in order. Frames are
     # pure functions of (source frame, index), so the output is bit-identical
     # to the single-threaded path.
-    workers = max(1, min(8, os.cpu_count() or 1))
-    in_flight = workers + 1
+    workers, in_flight = worker_limits(frame_bytes, os.cpu_count())
     report_every = max(1, int(round(fps)))
 
     def write_next() -> None:

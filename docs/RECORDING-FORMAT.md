@@ -36,7 +36,7 @@ rec-YYYYMMDD-HHmmss/
 
 - `display.frame*` are global display coordinates in **points** (top-left origin).
 - `display.pixel*` are the video's pixel dimensions (what the camera math uses).
-- `fps` is the requested maximum frame interval (30/60/120). ScreenCaptureKit delivers
+- `fps` is the requested capture frame-rate ceiling (30/60/120). ScreenCaptureKit delivers
   frames when the screen updates, so the video is variable-frame-rate and its average
   frame rate can be lower than `fps`; the renderer resamples to a constant output fps.
 - `videoStartOffset` = first frame PTS minus the wall clock that event timestamps
@@ -56,6 +56,16 @@ rec-YYYYMMDD-HHmmss/
 - `x`, `y` in video pixel coordinates, already clamped to the frame.
 - `move` is sampled at ~60 Hz while the cursor moves (plus a 0.25 s heartbeat).
 - No keystrokes, key codes or text are ever recorded.
+
+## Capture-rate policy
+
+The capture file preserves the variable timing of complete display updates rather
+than inserting duplicate frames during recording. The renderer resamples the video
+to the requested constant output frame rate. `frameCount` counts successfully
+written video frames; unchanged display intervals are not counted as dropped frames.
+
+A stationary pointer with bounded jitter does not create dwell zooms. This is
+renderer behaviour and does not change the recording format.
 
 ## Why the capture has no system cursor
 

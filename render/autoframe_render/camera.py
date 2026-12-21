@@ -219,6 +219,20 @@ def _find_click_clusters(clicks: list[tuple[float, float, float]],
     return clusters
 
 
+def _is_parked_path(xs: np.ndarray, ys: np.ndarray, radius: float) -> bool:
+    """Detect bounded pointer jitter around one stationary location.
+
+    Measures against the midpoint of the movement bounds, not the first
+    sample (which may sit at an extreme of the jitter): a cursor that
+    oscillates between two points less than 2*radius apart is parked.
+    """
+    if len(xs) == 0:
+        return True
+    cx = (float(xs.min()) + float(xs.max())) / 2.0
+    cy = (float(ys.min()) + float(ys.max())) / 2.0
+    return bool(np.all(np.hypot(xs - cx, ys - cy) <= radius + 1e-6))
+
+
 def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
                min_dwell: float = 0.45, click_linger: float = 0.55,
                dwell_linger: float = 0.25) -> CameraPlan:
@@ -234,13 +248,20 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
     click_radius = 0.22 * min_dim
 
     candidates: list[_Candidate] = []
-    for (t0, t1, cx, cy) in _find_dwells(ts, xs, ys, dwell_radius, min_dwell):
+    # A stationary pointer can oscillate between two positions that are each
+    # within the dwell radius of the true centre but further than one radius
+    # apart — which used to split it into a chain of dwells that later merged
+    # into a recording-length zoom. Classify the whole path instead.
+    parked = _is_parked_path(xs, ys, dwell_radius)
+    dwells = [] if parked else _find_dwells(ts, xs, ys, dwell_radius, min_dwell)
+    for (t0, t1, cx, cy) in dwells:
         # A cursor parked for most of the recording isn't a moment worth zooming.
         if (t1 - t0) > 0.70 * ev.duration:
             continue
         candidates.append(_Candidate(t0, t1, cx, cy, dwell_radius, "dwell"))
 
-    for cluster in _find_click_clusters(ev.clicks, max_dist=click_radius):
+    valid_clicks = [c for c in ev.clicks if 0.0 <= c[0] < ev.duration]
+    for cluster in _find_click_clusters(valid_clicks, max_dist=click_radius):
         cx = sum(p[1] for p in cluster) / len(cluster)
         cy = sum(p[2] for p in cluster) / len(cluster)
         spread = max(math.hypot(p[1] - cx, p[2] - cy) for p in cluster)
@@ -269,7 +290,9 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
     margin = 0.05 * min_dim
     zooms: list[Zoom] = []
     for c in merged:
-        if c.t1 <= 0.1 or c.t0 >= ev.duration - 0.25:
+        # Dwells at the very start/end aren't worth a zoom; a real click is,
+        # even at t=0, because the user deliberately interacted there.
+        if c.kind == "dwell" and (c.t1 <= 0.1 or c.t0 >= ev.duration - 0.25):
             continue
         # Keep the whole activity + margin inside the crop.
         fit = min_dim / max(2.0 * (c.spread + margin), 1.0)
@@ -312,12 +335,14 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
             same_place = (math.hypot(prev.cx - cx, prev.cy - cy) < 0.25 * min_dim
                           and abs(prev.zoom - z) < 0.6)
             if same_place:
-                prev.t_out = max(prev.t_out, t_out)
+                prev.t_out = min(ev.duration, max(prev.t_out, t_out))
+                if c.kind == "click":
+                    prev.kind = "click"
                 continue
             t_in = prev.t_out + 0.45
             if t_in >= ev.duration - 0.3:
                 continue
-            t_out = max(t_out, t_in + 0.35)
+            t_out = min(ev.duration, max(t_out, t_in + 0.35))
 
         if t_out <= t_in + 0.05:
             continue

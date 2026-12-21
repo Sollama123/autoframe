@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.0 — Unreleased
+
+### Renderer
+
+- Suppress false dwell zooms caused by bounded stationary pointer jitter
+  (`camera._is_parked_path` classifies the whole path against the midpoint of its
+  movement bounds before dwell detection).
+- Preserve click zooms at the beginning of a recording; exclude clicks outside the
+  recording duration from planning; keep zoom intervals inside the duration.
+- Keep `kind = "click"` when a same-place merge extends a zoom that contains a click.
+- Extract FFmpeg command construction into pure functions (`pipeline.py`:
+  `build_decode_cmd`, `build_encode_cmd`) with tests for the HEVC `hvc1` tag,
+  `-t` duration, optional source audio and fractional fps.
+- Limit the source-frame queue with a 256 MiB RGB-equivalent budget
+  (`pipeline.worker_limits`); Retina-sized sources keep the previous parallelism.
+- Tests: 17 existing + 3 parked-cursor regression + 18 pipeline/edge-case = 38.
+
+### Capture
+
+- Clearer Screen Recording permission message with numbered recovery steps
+  (`RecordingController.start`). Confidence in the capture layer is otherwise captured
+  in the v0.3 engineering brief; no capture behaviour changed.
+
+### Packaging and CI
+
+- Version 0.3.0 in the app bundle, `autoframe_render.__version__` and `pyproject.toml`.
+- CI: new HEVC/hvc1 + AAC smoke render on the audio-bearing `make_fixture.py` recording.
+
+### Verification pending
+
+Hardware codec matrix, menu-bar interaction, audio content, real click alignment,
+render throughput on real footage, bundle launch and final CI results must be recorded
+before this version is released.
+
 ## 0.2.0 — 2026-12-19
 
 First version where the whole pipeline was run on real capture on a Mac (Apple M5,

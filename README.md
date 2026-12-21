@@ -10,7 +10,7 @@ A free, local, open-source macOS screen recorder that captures high-frame-rate f
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
-[![Status](https://img.shields.io/badge/status-v0.2%20alpha-orange.svg)](#status--roadmap)
+[![Status](https://img.shields.io/badge/status-v0.3%20alpha-orange.svg)](#status--roadmap)
 
 ![AutoFrame auto-zoom demo](docs/hero.gif)
 
@@ -29,7 +29,7 @@ AutoFrame is the open version of that idea:
 - **Free, MIT-licensed, no account, no telemetry, no network.** Two parts: a Swift menu-bar capture app and a Python renderer.
 - **Records *raw* footage + telemetry**, not a pre-baked edit. You keep the high-fps source, the cursor path, and the zoom plan (`--dump-camera`).
 - **Editable by re-running.** Auto-zoom is a deterministic function of the recording and a few flags — tweak a constant or a flag and re-render. Or drop the JSON into your own pipeline.
-- **Yours to fork.** ~1,800 lines of readable Swift + Python (including tests and tools). No Electron, no framework.
+- **Yours to fork.** A compact Swift and Python codebase with tests and fixture generators. No Electron, no framework.
 
 ## What it does
 
@@ -150,7 +150,7 @@ ScreenCaptureKit ──► video.mp4 ──────────────�
 2. **Plan** (`render/autoframe_render/camera.py`) — samples the cursor at 30 Hz, finds dwells and clicks, merges candidates that are close in time and space, and picks a zoom per moment: big enough to keep the activity plus margin inside the crop, capped by `--zoom`. Every crop is clamped inside the source frame.
 3. **Camera track** — a critically damped spring (ω = 11 rad/s, ζ = 1) eases the camera toward each target: ~0.5 s to settle, no overshoot, 0.3 s pre-roll before the moment starts. One sample per output frame.
 4. **Compose** (`compose.py`) — each frame is one subpixel LANCZOS crop-and-scale (`Image.resize(box=...)`), pasted onto a pre-rendered backdrop (gradient + shadow + rounded mask), then click rings and the cursor sprite are drawn on top in source coordinates mapped through the current camera. The cursor grows up to 1.6× with the zoom.
-5. **Encode** — composited RGB frames are piped to ffmpeg (`libx264`, CRF 17, `+faststart`), with the original audio muxed back in.
+5. **Encode** — composited RGB frames are piped to ffmpeg (`libx264`, CRF 17, `+faststart`), with source audio, when present, re-encoded to AAC.
 
 Same recording + flags → same output, every time.
 
@@ -180,9 +180,9 @@ docs/RECORDING-FORMAT.md   recording folder + telemetry format
 
 ## Status & roadmap
 
-**v0.2 alpha.** The full pipeline has been run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4.
+**v0.3 development build.** During v0.2, the full pipeline was run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4. The v0.3 items below still need hardware verification.
 
-Measured on that machine — H.264, 60 fps setting, default render flags (1080p60 output):
+Historical v0.2 measurements on that machine — H.264, 60 fps setting, default render flags (1080p60 output):
 
 - **Capture** — 2940×1912 (backing-store pixels), AAC 48 kHz stereo audio, cursor samples and clicks logged; a 25 s recording produced 697 frames (mean 27.8 fps) with 0 reported drops. ScreenCaptureKit is change-driven, so the video is variable-frame-rate: ~40–60 fps while a window was animating, ~20–28 fps on a mostly-still screen (the `fps` setting is a ceiling). The renderer resamples to a constant output fps (`-vf fps=60`), so renders are still 60 fps.
 - **Render** — **100 fps** on that 25 s recording (1502 frames in 15.0 s, one dwell zoom at 2×); **77–81 fps** on a 5 s probe that was **25 fps** single-threaded before the change (target was ≥ 30). Repeated runs produced identical files.
@@ -198,6 +198,20 @@ Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, re
 - [ ] Auto-captions (whisper) drawn with the same camera + cursor pipeline
 - [ ] Timeline / trim editor and a shareable camera-plan format
 - [ ] Signed & notarized `.app` builds via CI
+
+## Capture and rendering behavior
+
+- Capture is intentionally variable-frame-rate. ScreenCaptureKit delivers complete frames when the display changes; the requested capture fps is a ceiling, not a guaranteed average.
+- Duplicating unchanged frames during capture would add writer work without adding visual information, so constant-rate conversion happens during rendering (`-vf fps=<out fps>`).
+- Bounded stationary cursor jitter does not trigger dwell zooms; real clicks remain eligible for zoom planning (even at t = 0).
+- The renderer limits its source-frame queue to a 256 MiB RGB-equivalent budget (at least one frame slot). That is not a cap on total process memory — Pillow, FFmpeg and output buffers use additional RAM.
+- Recording format version 1 is unchanged.
+
+## Known limitations
+
+The v0.3 development build still requires hardware verification of the codec matrix (HEVC / ProRes / 120 fps), the menu-bar recording flow, system-audio content, click alignment and render throughput before it is released.
+
+The app is ad-hoc signed, not notarized. Public distribution requires Developer ID signing, hardened runtime configuration, notarization and ticket stapling.
 
 ## Contributing
 
