@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fix renderer RGB-to-YUV color conversion and tag BT.709/sRGB output explicitly.
+- Keep zooms through the documented outside-crop grace interval; clip cursor and click
+  overlays to the rounded video card; recognize right-clicks as interactions.
+- Preserve the final static capture interval by appending a held tail frame on normal stop.
+- Queue transiently backpressured audio buffers, choose sRGB capture/writer color handling,
+  and fail clearly for H.264 dimensions above the hardware limit.
+- Correct the HEVC UI description: capture is 8-bit and does not promise a 10-bit source.
+
 ## 1.0.0 — 2026-12-22
 
 First stable release. AutoFrame is out of alpha/beta: the Swift menu-bar capture app and

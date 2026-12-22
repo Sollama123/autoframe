@@ -43,6 +43,19 @@ class RecordingTimingTests(unittest.TestCase):
             self.assertAlmostEqual(recording.clicks[0][0], 1.5)
             self.assertEqual(recording.cursor_at(1.0), (400.0, 500.0))
 
+    def test_right_click_is_a_renderable_interaction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "meta.json").write_text(json.dumps({
+                "version": 1, "duration": 2.0,
+                "display": {"pixelWidth": 1280, "pixelHeight": 720},
+            }))
+            (root / "events.jsonl").write_text(
+                '{"t":1.0,"type":"rclick","x":800,"y":400}\n'
+            )
+            recording, _ = load_recording(root)
+            self.assertEqual(recording.clicks, [(1.0, 800.0, 400.0)])
+
     def test_missing_offset_remains_compatible(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

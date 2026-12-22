@@ -47,6 +47,9 @@ def build_encode_cmd(video: str | Path, output: str | Path,
         "-i", str(video),
         "-map", "0:v:0", "-map", "1:a:0?",
         "-c:v", encoder, "-preset", preset, "-crf", str(crf),
+        "-vf", ("scale=out_color_matrix=bt709:out_range=tv,"
+                "setparams=color_primaries=bt709:color_trc=iec61966-2-1:"
+                "colorspace=bt709:range=tv"),
         "-pix_fmt", "yuv420p",
     ]
     if encoder == "libx265":

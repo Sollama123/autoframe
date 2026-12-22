@@ -128,7 +128,10 @@ def main(argv: list[str] | None = None) -> int:
         (rec_dir / meta.get("eventsFile", "events.jsonl")).resolve(),
     }
 
-    if output.resolve() in protected:
+    if output.resolve() in protected or any(
+        output.exists() and source.exists() and os.path.samefile(output, source)
+        for source in (video, rec_dir / "meta.json", rec_dir / meta.get("eventsFile", "events.jsonl"))
+    ):
         print("error: output cannot overwrite recording source files", file=sys.stderr)
         return 2
 

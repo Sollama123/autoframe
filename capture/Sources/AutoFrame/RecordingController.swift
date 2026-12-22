@@ -176,7 +176,7 @@ final class RecordingController {
 
         await s.engine.stop()
         let telemetryError = s.logger.stop()
-        let result = await s.writer.finish()
+        let result = await s.writer.finish(endHostTime: CACurrentMediaTime())
 
         s.meta.duration = s.writer.writtenDuration
         s.meta.frameCount = s.writer.frameCount

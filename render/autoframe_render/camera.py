@@ -127,7 +127,7 @@ def load_recording(rec_dir: str | Path) -> tuple[Events, dict]:
                 move_x.append(x)
                 move_y.append(y)
                 max_t = max(max_t, t)
-            elif typ == "click":
+            elif typ in {"click", "rclick"}:
                 clicks.append((t, x, y))
                 max_t = max(max_t, t)
 
@@ -309,7 +309,8 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
 
         # Hold the zoom until the cursor has been outside the crop for 0.22 s,
         # capped at 5 s of hold so a parked cursor can't make one endless zoom.
-        leave_radius = 0.50 * min(base.w / z, base.h / z)
+        crop_left, crop_top = cx - half_w, cy - half_h
+        crop_right, crop_bottom = cx + half_w, cy + half_h
         cap = min(ev.duration, hold_end + 5.0)
         start_idx = int(np.searchsorted(ts, hold_end))
         end_idx = int(np.searchsorted(ts, cap, side="right"))
@@ -317,11 +318,13 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
         left = False
         for idx in range(start_idx, end_idx):
             t = float(ts[idx])
-            if math.hypot(xs[idx] - cx, ys[idx] - cy) > leave_radius:
+            inside_crop = (crop_left <= xs[idx] <= crop_right
+                           and crop_top <= ys[idx] <= crop_bottom)
+            if not inside_crop:
                 if outside_since is None:
                     outside_since = t
                 if t - outside_since >= 0.22:
-                    t_out = max(hold_end, outside_since)
+                    t_out = max(hold_end, outside_since + 0.22)
                     left = True
                     break
             else:

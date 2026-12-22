@@ -13,6 +13,13 @@ private func runHeadless(_ args: [String]) -> Never {
     let fps = Int(value(for: "--fps") ?? "60") ?? 60
     let codec = Recorder.Codec(rawValue: value(for: "--codec") ?? "hevc") ?? .hevc
     let controller = RecordingController()
+    controller.onUnexpectedStop = { message in
+        Task {
+            _ = try? await controller.stop()
+            FileHandle.standardError.write(Data("AutoFrame: capture stopped unexpectedly: \(message)\n".utf8))
+            exit(1)
+        }
+    }
     if let out = value(for: "--out") {
         controller.recordingsRootOverride = URL(fileURLWithPath: out, isDirectory: true)
     }

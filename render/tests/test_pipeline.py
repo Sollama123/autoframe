@@ -36,6 +36,14 @@ class CommandBuilderTests(unittest.TestCase):
         self.assertIn("1:a:0?", cmd)
         self.assertEqual(cmd[cmd.index("-c:a") + 1], "aac")
 
+    def test_rgb_encode_sets_explicit_bt709_matrix_range_and_srgb_transfer(self):
+        cmd = self.command()
+        vf = cmd[cmd.index("-vf") + 1]
+        self.assertIn("scale=out_color_matrix=bt709:out_range=tv", vf)
+        self.assertIn("color_primaries=bt709", vf)
+        self.assertIn("color_trc=iec61966-2-1", vf)
+        self.assertIn("colorspace=bt709:range=tv", vf)
+
     def test_fractional_fps(self):
         decode = build_decode_cmd("video.mp4", 29.97)
         self.assertIn("fps=29.97", decode)
@@ -113,6 +121,15 @@ class CameraEdgeTests(unittest.TestCase):
         plan = build_plan(ev, 1920, 1080)
         for zoom in plan.zooms:
             self.assertLessEqual(zoom.t_out, ev.duration)
+
+    def test_dwell_exit_linger_includes_full_220ms(self):
+        times = np.arange(0.0, 5.0, 1 / 30)
+        xs = np.where(times < 2.0, 960.0, 1800.0)
+        ys = np.full_like(times, 540.0)
+        ev = Events(1920, 1080, 5.0, times, xs, ys, [])
+        plan = build_plan(ev, 1920, 1080)
+        zoom = next(z for z in plan.zooms if z.kind == "dwell")
+        self.assertGreaterEqual(zoom.t_out, 2.20 - 0.04)
 
 
 class OutputEdgeTests(unittest.TestCase):

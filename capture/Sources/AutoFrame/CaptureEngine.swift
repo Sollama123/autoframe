@@ -36,6 +36,8 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         config.height = max(2, pixelHeight & ~1)
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, fps)))
         config.pixelFormat = kCVPixelFormatType_32BGRA
+        // Normalize wide-gamut displays before AVAssetWriter encodes the SDR file.
+        config.colorSpaceName = CGColorSpace.sRGB
         config.showsCursor = false
         config.capturesAudio = true
         config.sampleRate = 48_000
