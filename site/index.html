@@ -118,7 +118,7 @@
         <div class="hero-copy reveal">
           <p class="eyebrow">
             <span class="live-dot" aria-hidden="true"></span>
-            <span>v1.0.0</span>
+            <span>v1.0.1</span>
             <span class="sep" aria-hidden="true"></span><span>Open source</span>
             <span class="sep" aria-hidden="true"></span><span>MIT</span>
             <span class="sep" aria-hidden="true"></span><span>macOS 13+</span>
@@ -219,7 +219,7 @@
             <span class="stat-note">Your recordings never leave your Mac</span>
           </div>
         </div>
-        <p class="footnote reveal">Render and capture numbers measured on an Apple M5 / macOS 27 (built-in Retina display) during v0.2. <a href="#status">See status</a> for what 1.0.0 adds and which hardware checks are still open.</p>
+        <p class="footnote reveal">Render and capture numbers measured on an Apple M5 / macOS 27 (built-in Retina display) during v0.2. <a href="#status">See current release and hardware coverage.</a></p>
       </div>
     </section>
 
@@ -623,14 +623,13 @@ open dist/AutoFrame.app</code></pre>
           <div class="reveal">
             <p class="kicker">Status &amp; roadmap</p>
             <h2 id="status-title">Built in the open, <span class="grad-text">measured honestly.</span></h2>
-            <p class="lead">AutoFrame 1.0.0 is out. The full pipeline has been run end-to-end on one Mac (Apple M5, macOS 27, 2940×1912 Retina display); the checks still open are listed below rather than glossed over.</p>
+            <p class="lead">AutoFrame 1.0.1 preserves the last static screen on stop, improves export color, and keeps existing video exports intact if encoding fails.</p>
 
             <div class="status-notes">
               <p class="status-notes-title">Measured during v0.2 — H.264, 60 fps setting, default 1080p60 render:</p>
               <ul role="list">
                 <li><strong>Capture</strong> — 25 s recording, 697 frames (mean 27.8 fps, variable), 0 reported drops, AAC 48 kHz stereo audio.</li>
                 <li><strong>Render</strong> — 1502 frames in 15.0 s = <strong>100.4 fps</strong>; 77–81 fps on a 5 s probe that was 25 fps single-threaded before threading. Repeat runs were md5-identical.</li>
-                <li><strong>Tests</strong> — 52 unit tests, offline: 38 renderer (incl. parked-cursor and FFmpeg-builder regressions), 7 capture-writer tests that synthesize frames + audio and write H.264 / HEVC / ProRes through the app's real recorder, and 7 popover tests (model helpers, layout bounds, offscreen light/dark snapshots).</li>
               </ul>
             </div>
             <p class="footnote">The capture file is variable-frame-rate by design — the fps setting is a ceiling; the renderer resamples to a constant output rate. Read the <a href="https://github.com/Sollama123/autoframe/blob/main/docs/RECORDING-FORMAT.md" target="_blank" rel="noopener">recording format</a>.</p>
@@ -650,7 +649,7 @@ open dist/AutoFrame.app</code></pre>
               <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>Signed &amp; notarized builds via CI</li>
             </ul>
             <div class="roadmap-foot">
-              <span class="pill">v1.0.0</span>
+              <a class="pill" href="https://github.com/Sollama123/autoframe/releases/latest">v1.0.1 release</a>
               <a class="text-link" href="https://github.com/Sollama123/autoframe/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog <svg class="icon"><use href="#i-external"/></svg></a>
             </div>
           </div>

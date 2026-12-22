@@ -24,7 +24,7 @@ extension Recorder.Codec {
     /// One-line description shown under the codec picker.
     var detail: String {
         switch self {
-        case .hevc: return "Small files, 10-bit friendly — video.mp4"
+        case .hevc: return "Small files — video.mp4"
         case .h264: return "Plays everywhere — video.mp4"
         case .prores: return "Editing codec, huge files — video.mov"
         }
@@ -174,6 +174,7 @@ final class RecordingModel: ObservableObject {
     }
 
     func quit() {
+        guard !busy else { return }
         guard controller.isRecording else {
             NSApp.terminate(nil)
             return

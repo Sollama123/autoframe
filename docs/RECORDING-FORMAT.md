@@ -39,6 +39,9 @@ rec-YYYYMMDD-HHmmss/
 - `fps` is the requested capture frame-rate ceiling (30/60/120). ScreenCaptureKit delivers
   frames when the screen updates, so the video is variable-frame-rate and its average
   frame rate can be lower than `fps`; the renderer resamples to a constant output fps.
+- On normal stop, the recorder repeats the last image at the stop boundary and closes the
+  writer session there, preserving the final static-screen interval. `frameCount` includes
+  that repeated tail frame when one is needed; `duration` includes the held interval.
 - `videoStartOffset` = first frame PTS minus the wall clock that event timestamps
   start from. Subtracting it makes `t=0` the first decoded frame. Written at stop.
 - `clicksCaptured: false` means Accessibility wasn't granted, so there are no
@@ -49,11 +52,13 @@ rec-YYYYMMDD-HHmmss/
 ```json
 {"t":0.8123,"type":"move","x":1420.0,"y":731.5}
 {"t":0.8302,"type":"click","x":1421.0,"y":732.0}
+{"t":0.9120,"type":"rclick","x":1421.0,"y":732.0}
 {"t":1.1044,"type":"scroll","x":1421.0,"y":732.0}
 ```
 
 - `t` seconds from recording start (before `videoStartOffset` correction).
 - `x`, `y` in video pixel coordinates, already clamped to the frame.
+- `click` and `rclick` are left- and right-button presses; the renderer treats both as interactions.
 - `move` is sampled at ~60 Hz while the cursor moves (plus a 0.25 s heartbeat).
 - No keystrokes, key codes or text are ever recorded.
 

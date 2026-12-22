@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSApplication.didBecomeActiveNotification, object: nil)
         // Drives the status-bar timer; the popover observes the model directly.
         statusTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            self?.refresh()
+            MainActor.assumeIsolated { self?.refresh() }
         }
         refresh()
     }
@@ -110,8 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
+        menu.autoenablesItems = false
         let quit = NSMenuItem(title: "Quit AutoFrame", action: #selector(quitFromMenu), keyEquivalent: "q")
         quit.target = self
+        quit.isEnabled = !model.busy
         menu.addItem(quit)
         statusItem.menu = menu
         statusItem.button?.performClick(nil)

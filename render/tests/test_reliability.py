@@ -6,6 +6,7 @@ import unittest
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -14,6 +15,22 @@ from autoframe_render.render import main
 
 
 class RecordingTimingTests(unittest.TestCase):
+    def test_bad_telemetry_rows_do_not_hide_valid_events(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "meta.json").write_text(json.dumps({
+                "duration": 2.0, "display": {"pixelWidth": 320, "pixelHeight": 180},
+            }))
+            (root / "events.jsonl").write_text(
+                'null\n{"type":"move","t":"bad","x":1,"y":1}\n'
+                '{"type":"click","t":1,"x":1,"y":NaN}\n'
+                '{"type":"move","t":0.5,"x":10,"y":20}\n'
+                '{"type":"rclick","t":1,"x":50,"y":60}\n{"type":'
+            )
+            recording, _ = load_recording(root)
+            self.assertEqual(recording.cursor_at(0.5), (10.0, 20.0))
+            self.assertEqual(recording.clicks, [(1.0, 50.0, 60.0)])
+
     def test_video_start_offset_is_subtracted(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -42,6 +59,19 @@ class RecordingTimingTests(unittest.TestCase):
             np.testing.assert_allclose(recording.move_t, [0.0, 1.0])
             self.assertAlmostEqual(recording.clicks[0][0], 1.5)
             self.assertEqual(recording.cursor_at(1.0), (400.0, 500.0))
+
+    def test_right_click_is_a_renderable_interaction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "meta.json").write_text(json.dumps({
+                "version": 1, "duration": 2.0,
+                "display": {"pixelWidth": 1280, "pixelHeight": 720},
+            }))
+            (root / "events.jsonl").write_text(
+                '{"t":1.0,"type":"rclick","x":800,"y":400}\n'
+            )
+            recording, _ = load_recording(root)
+            self.assertEqual(recording.clicks, [(1.0, 800.0, 400.0)])
 
     def test_missing_offset_remains_compatible(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -108,6 +138,47 @@ class ZoomLimitTests(unittest.TestCase):
 
 
 class RendererValidationTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.source = self.root / "video.mp4"
+        self.source.write_bytes(b"source")
+        (self.root / "meta.json").write_text(json.dumps({
+            "version": 1, "duration": 0.5,
+            "display": {"pixelWidth": 320, "pixelHeight": 180},
+        }))
+
+    def test_camera_dump_cannot_overwrite_hard_link_to_source(self):
+        dump = self.root / "camera.json"
+        dump.hardlink_to(self.source)
+        with redirect_stderr(StringIO()):
+            result = main([str(self.root), "--dump-camera", str(dump)])
+        self.assertEqual(result, 2)
+        self.assertEqual(self.source.read_bytes(), b"source")
+
+    def test_failed_render_leaves_previous_export_intact(self):
+        output = self.root / "out.mp4"
+        output.write_bytes(b"previous export")
+
+        def partial_encode(args, video, destination, compositor):
+            destination.write_bytes(b"incomplete export")
+            return 1
+
+        with patch("autoframe_render.render._encode", side_effect=partial_encode):
+            result = main([str(self.root), "--aspect", "source", "--quiet"])
+        self.assertEqual(result, 1)
+        self.assertEqual(output.read_bytes(), b"previous export")
+        self.assertEqual(list(self.root.glob(".autoframe-*")), [])
+
+    def test_invalid_metadata_returns_an_error_without_a_traceback(self):
+        (self.root / "meta.json").write_text('{"display": null}')
+        stderr = StringIO()
+        with redirect_stderr(stderr):
+            result = main([str(self.root)])
+        self.assertEqual(result, 2)
+        self.assertIn("meta.json is missing the display object", stderr.getvalue())
+
     def test_invalid_numeric_options_are_rejected(self):
         cases = [
             ("--fps", "0"),

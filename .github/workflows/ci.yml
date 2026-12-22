@@ -26,6 +26,12 @@ jobs:
           python tools/make_demo.py /tmp/af-demo
           python -m autoframe_render /tmp/af-demo -o /tmp/af-demo/out.mp4 --fps 15 --aspect source --quiet
           ffprobe -v error -show_entries stream=codec_name,width,height -of compact /tmp/af-demo/out.mp4
+          sha256sum /tmp/af-demo/out.mp4 > /tmp/af-demo/checksum
+          if python -m autoframe_render /tmp/af-demo --preset invalid-preset --fps 15 --aspect source --quiet; then
+            echo "Render unexpectedly accepted an invalid encoder preset"
+            exit 1
+          fi
+          sha256sum --check /tmp/af-demo/checksum
         working-directory: render
       - name: HEVC + AAC smoke (fixture with audio, libx265)
         run: |
@@ -43,6 +49,9 @@ jobs:
           assert video["codec_tag_string"] == "hvc1", video
           assert video["width"] == 1280 and video["height"] == 720, video
           assert video["avg_frame_rate"] == "15/1", video
+          assert video["color_range"] == "tv", video
+          assert video["color_space"] == video["color_primaries"] == "bt709", video
+          assert video["color_transfer"] == "iec61966-2-1", video
           assert audio["codec_name"] == "aac", audio
           print("HEVC hvc1 + AAC smoke passed")
           PY
@@ -62,12 +71,23 @@ jobs:
 
   capture:
     name: Capture app (Swift build)
-    # macOS arm64 runners were capacity-queued for 15+ min; the Intel pool is not.
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Build
         run: swift build --package-path capture
+      - name: Headless CLI argument validation
+        run: |
+          capture/.build/debug/AutoFrame --help
+          check_invalid() {
+            local result=0
+            capture/.build/debug/AutoFrame "$@" || result=$?
+            test "$result" = 2
+          }
+          check_invalid --seconds inf
+          check_invalid --fps 2147483648
+          check_invalid --codec unknown
+          check_invalid --out
       - name: Offline capture tests (synthesized frames -> AVAssetWriter, no screen capture)
         run: swift test --package-path capture

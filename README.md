@@ -11,7 +11,7 @@ A free, local, open-source macOS screen recorder that captures high-frame-rate f
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
-[![Status](https://img.shields.io/badge/status-v1.0.0%20stable-brightgreen.svg)](#status--roadmap)
+[![Status](https://img.shields.io/badge/status-v1.0.1%20stable-brightgreen.svg)](#status--roadmap)
 
 ![AutoFrame auto-zoom demo](docs/hero.gif)
 
@@ -88,7 +88,7 @@ A `record.circle` icon appears in the menu bar. Click it to open the recording p
 - **Screen Recording** — needed to capture.
 - **Accessibility** — adds click/scroll telemetry and the global ⌘⇧R hotkey. Dwell-based zooms still work without it; the panel links straight to both settings panes when a permission is missing.
 
-> The app is ad-hoc signed, not notarized. If macOS blocks the first open, right-click → Open, or `xattr -dr com.apple.quarantine dist/AutoFrame.app`.
+> Build the app locally from the [release source](https://github.com/Sollama123/autoframe/releases/latest). The build script ad-hoc signs the app bundle.
 
 ### 2. Record
 
@@ -113,6 +113,8 @@ capture/.build/release/AutoFrame --seconds 8 --fps 120 --codec hevc --out ~/Movi
 cd render
 python3 -m autoframe_render ~/Movies/AutoFrame/rec-20261218-093012 -o ~/Desktop/demo.mp4
 ```
+
+An export replaces the destination only after FFmpeg finishes successfully. Choose a separate path for `--dump-camera`.
 
 ```bash
 # vertical for Shorts / Reels / TikTok
@@ -187,7 +189,7 @@ site/                      static marketing site (GitHub Pages, hand-written HTM
 
 ## Status & roadmap
 
-**AutoFrame 1.0.0 — stable (2026-12-22).** The whole local pipeline — menu-bar app or headless CLI → recording folder → auto-zoom render → mp4 — is released under MIT. During v0.2 it was run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4. The 1.0.0 changes are backed by the offline suite (52 tests); what still has not been exercised on real hardware is listed below rather than glossed over.
+**AutoFrame 1.0.1 — stable (2026-12-22).** This patch improves capture finalization, export reliability, color handling and cursor overlays. See the [changelog](CHANGELOG.md) for the full list.
 
 Historical v0.2 measurements on that machine — H.264, 60 fps setting, default render flags (1080p60 output):
 
@@ -218,13 +220,13 @@ Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, re
 
 ## Known limitations
 
-1.0.0 has been run end-to-end on real hardware for H.264 at 60 fps on a built-in Retina display (the v0.2 measurements above). Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, recording from the menu-bar UI, system-audio content, click alignment and render throughput on the final code — those paths are covered by offline tests (synthesized frames written through the real recorder, camera and pipeline unit tests, offscreen popover layout) rather than by a real capture.
+The live capture measurements above come from v0.2 on a built-in Retina display, using H.264 at the 60 fps setting. The current offline suite uses synthetic frames and PCM audio to exercise the media writer and renderer. Live capture at 120 fps, HEVC, ProRes, external displays, and the menu-bar recording flow remain unverified.
 
 The app is ad-hoc signed, not notarized. Public distribution requires Developer ID signing, hardened runtime configuration, notarization and ticket stapling.
 
 ## PDFs
 
-Release assets for 1.0.0, generated from this tree:
+Release assets from the 1.0.0 source tree:
 
 - [AutoFrame 1.0.0 — Product & engineering overview](https://github.com/Sollama123/autoframe/releases/download/v1.0.0/autoframe-1.0.0-overview.pdf) — vision, what ships in 1.0.0, architecture, bug fixes, tests, known limitations and roadmap.
 - [AutoFrame 1.0.0 — Complete source code](https://github.com/Sollama123/autoframe/releases/download/v1.0.0/autoframe-1.0.0-source-code.pdf) — every source file in one print-ready PDF.

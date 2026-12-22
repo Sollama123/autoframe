@@ -92,15 +92,27 @@ def load_recording(rec_dir: str | Path) -> tuple[Events, dict]:
     meta_path = rec_dir / "meta.json"
     if not meta_path.exists():
         raise FileNotFoundError(f"{rec_dir} has no meta.json — is it an AutoFrame recording folder?")
-    meta = json.loads(meta_path.read_text())
-    disp = meta.get("display", {})
-    width = int(disp.get("pixelWidth", 0))
-    height = int(disp.get("pixelHeight", 0))
-    if width <= 0 or height <= 0:
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if not isinstance(meta, dict):
+        raise ValueError("meta.json must contain an object")
+    disp = meta.get("display")
+    if not isinstance(disp, dict):
+        raise ValueError("meta.json is missing the display object")
+    width = disp.get("pixelWidth")
+    height = disp.get("pixelHeight")
+    if type(width) is not int or type(height) is not int or min(width, height) <= 0:
         raise ValueError("meta.json is missing display.pixelWidth / pixelHeight")
 
-    offset = float(meta.get("videoStartOffset") or 0.0)
-    duration = float(meta.get("duration") or 0.0)
+    try:
+        offset = float(meta.get("videoStartOffset") or 0.0)
+        duration = float(meta.get("duration") or 0.0)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("meta.json has invalid video timing") from exc
+    if not math.isfinite(offset) or not math.isfinite(duration):
+        raise ValueError("meta.json has invalid video timing")
+    for key in ("videoFile", "eventsFile"):
+        if key in meta and (not isinstance(meta[key], str) or not meta[key] or "\0" in meta[key]):
+            raise ValueError(f"meta.json has an invalid {key}")
 
     move_t: list[float] = []
     move_x: list[float] = []
@@ -110,25 +122,27 @@ def load_recording(rec_dir: str | Path) -> tuple[Events, dict]:
 
     events_path = rec_dir / meta.get("eventsFile", "events.jsonl")
     if events_path.exists():
-        for line in events_path.read_text().splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                e = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            t = float(e.get("t", 0.0)) - offset
-            x = min(max(float(e.get("x", 0.0)), 0.0), float(width))
-            y = min(max(float(e.get("y", 0.0)), 0.0), float(height))
-            typ = e.get("type")
-            if typ == "move":
-                move_t.append(t)
-                move_x.append(x)
-                move_y.append(y)
-                max_t = max(max_t, t)
-            elif typ == "click":
-                clicks.append((t, x, y))
+        with events_path.open(encoding="utf-8", errors="replace") as event_file:
+            for line in event_file:
+                try:
+                    e = json.loads(line)
+                    if not isinstance(e, dict) or e.get("type") not in ("move", "click", "rclick"):
+                        continue
+                    t = float(e["t"]) - offset
+                    x = float(e["x"])
+                    y = float(e["y"])
+                except (ValueError, KeyError, TypeError, OverflowError):
+                    continue
+                if not all(map(math.isfinite, (t, x, y))):
+                    continue
+                x = min(max(x, 0.0), float(width))
+                y = min(max(y, 0.0), float(height))
+                if e["type"] == "move":
+                    move_t.append(t)
+                    move_x.append(x)
+                    move_y.append(y)
+                else:
+                    clicks.append((t, x, y))
                 max_t = max(max_t, t)
 
     if duration <= 0:
@@ -309,7 +323,8 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
 
         # Hold the zoom until the cursor has been outside the crop for 0.22 s,
         # capped at 5 s of hold so a parked cursor can't make one endless zoom.
-        leave_radius = 0.50 * min(base.w / z, base.h / z)
+        crop_left, crop_top = cx - half_w, cy - half_h
+        crop_right, crop_bottom = cx + half_w, cy + half_h
         cap = min(ev.duration, hold_end + 5.0)
         start_idx = int(np.searchsorted(ts, hold_end))
         end_idx = int(np.searchsorted(ts, cap, side="right"))
@@ -317,11 +332,13 @@ def build_plan(ev: Events, out_w: int, out_h: int, max_zoom: float = 2.0,
         left = False
         for idx in range(start_idx, end_idx):
             t = float(ts[idx])
-            if math.hypot(xs[idx] - cx, ys[idx] - cy) > leave_radius:
+            inside_crop = (crop_left <= xs[idx] <= crop_right
+                           and crop_top <= ys[idx] <= crop_bottom)
+            if not inside_crop:
                 if outside_since is None:
                     outside_since = t
                 if t - outside_since >= 0.22:
-                    t_out = max(hold_end, outside_since)
+                    t_out = max(hold_end, outside_since + 0.22)
                     left = True
                     break
             else:

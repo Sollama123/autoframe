@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from .camera import CameraPlan, CameraTrack, Events
 
@@ -106,9 +106,10 @@ class Compositor:
             self.mask: Image.Image | None = None
             self.bg = Image.new("RGB", (self.W, self.H), (0, 0, 0))
         else:
-            pad = int(round(style.padding * min(self.W, self.H)))
+            short_side = min(self.W, self.H)
+            pad = min(round(style.padding * short_side), (short_side - 1) // 2)
             self.cw = self.W - 2 * pad
-            self.ch = int(round(self.cw * self.H / self.W))
+            self.ch = max(1, round(self.cw * self.H / self.W))
             self.cx0 = pad
             self.cy0 = (self.H - self.ch) // 2
             self.radius = int(round(style.radius * min(self.W, self.H)))
@@ -148,6 +149,21 @@ class Compositor:
         return rgba.convert("RGB")
 
     # ---- mapping helpers ------------------------------------------------- #
+
+    def _clip_overlay(self, overlay: Image.Image, x: int, y: int) -> Image.Image:
+        """Clip an RGBA overlay to the rounded video card, not the backdrop."""
+        if self.style.background is None or self.mask is None:
+            return overlay
+        alpha = overlay.getchannel("A")
+        clip = Image.new("L", overlay.size, 0)
+        left, top = max(0, self.cx0 - x), max(0, self.cy0 - y)
+        right, bottom = min(overlay.width, self.cx0 + self.cw - x), min(overlay.height, self.cy0 + self.ch - y)
+        if right > left and bottom > top:
+            source = self.mask.crop((x + left - self.cx0, y + top - self.cy0,
+                                     x + right - self.cx0, y + bottom - self.cy0))
+            clip.paste(source, (left, top))
+        overlay.putalpha(ImageChops.multiply(alpha, clip))
+        return overlay
 
     def _to_canvas(self, px: float, py: float, left: float, top: float,
                    cw_src: float, ch_src: float) -> tuple[float, float]:
@@ -263,6 +279,7 @@ class Compositor:
                 width=width,
             )
 
+        overlay = self._clip_overlay(overlay, x0, y0)
         out.paste(overlay, (x0, y0), overlay)
         return out
 
@@ -276,5 +293,8 @@ class Compositor:
         h = max(8, int(round(0.040 * self.H * grow)))
         sprite = cursor_sprite(h)
         margin = int(round(h * 0.35))
-        out.paste(sprite, (int(round(X)) - margin, int(round(Y)) - margin), sprite)
+        x, y = int(round(X)) - margin, int(round(Y)) - margin
+        if self.style.background is not None:
+            sprite = self._clip_overlay(sprite.copy(), x, y)
+        out.paste(sprite, (x, y), sprite)
         return out

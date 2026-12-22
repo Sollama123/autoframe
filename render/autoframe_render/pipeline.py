@@ -17,15 +17,17 @@ def _fps_text(fps: float) -> str:
     return str(float(fps))
 
 
-def build_decode_cmd(video: str | Path, fps: float) -> list[str]:
+def build_decode_cmd(video: str | Path, fps: float, n_frames: int | None = None) -> list[str]:
     """ffmpeg: decode `video` and resample to a constant `fps` raw RGB stream."""
-    return [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-xerror",
         "-i", str(video),
         "-map", "0:v:0",
         "-vf", f"fps={_fps_text(fps)}",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
     ]
+    if n_frames is not None:
+        cmd.extend(["-frames:v", str(n_frames)])
+    return cmd + ["-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
 
 
 def build_encode_cmd(video: str | Path, output: str | Path,
@@ -47,6 +49,9 @@ def build_encode_cmd(video: str | Path, output: str | Path,
         "-i", str(video),
         "-map", "0:v:0", "-map", "1:a:0?",
         "-c:v", encoder, "-preset", preset, "-crf", str(crf),
+        "-vf", ("scale=out_color_matrix=bt709:out_range=tv,"
+                "setparams=color_primaries=bt709:color_trc=iec61966-2-1:"
+                "colorspace=bt709:range=tv"),
         "-pix_fmt", "yuv420p",
     ]
     if encoder == "libx265":

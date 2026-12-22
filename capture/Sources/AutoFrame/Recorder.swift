@@ -23,7 +23,7 @@ final class Recorder {
 
         var displayName: String {
             switch self {
-            case .hevc: return "HEVC (small, 10-bit friendly)"
+            case .hevc: return "HEVC (small files)"
             case .h264: return "H.264 (most compatible)"
             case .prores: return "ProRes 422 (editing, huge)"
             }
@@ -41,6 +41,11 @@ final class Recorder {
     private var sessionStarted = false
     private var finished = false
     private var sessionStartPTS: CMTime?
+    private var lastVideoSample: CMSampleBuffer?
+    private let frameDuration: CMTime
+    private var finalizedEndPTS: CMTime?
+    private var pendingAudioBuffers: [CMSampleBuffer] = []
+    private let maxPendingAudioBuffers = 120
 
     private(set) var frameCount = 0
     private(set) var droppedFrames = 0
@@ -49,10 +54,10 @@ final class Recorder {
     private var appendFailure: String?
     private(set) var lastPTS: CMTime?
 
-    /// Duration of written video (first frame PTS -> last frame PTS).
+    /// Duration of written video, including the finalized tail when available.
     var writtenDuration: Double {
         lock.lock(); defer { lock.unlock() }
-        guard let start = sessionStartPTS, let last = lastPTS else { return 0 }
+        guard let start = sessionStartPTS, let last = finalizedEndPTS ?? lastPTS else { return 0 }
         return max(0, (last - start).seconds)
     }
 
@@ -65,12 +70,21 @@ final class Recorder {
     init(outputURL: URL, codec: Codec, width: Int, height: Int, fps: Int, bitrate: Int) throws {
         self.outputURL = outputURL
         self.codec = codec
+        self.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, fps)))
 
         let fileType: AVFileType = codec == .prores ? .mov : .mp4
         do {
             writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType)
         } catch {
             throw RecordingError.writerSetup("Could not create \(outputURL.lastPathComponent): \(error.localizedDescription)")
+        }
+
+        // VideoToolbox's hardware H.264 path is limited to 4096x2304. Fail
+        // clearly rather than letting AVAssetWriter fall back or fail obscurely.
+        if codec == .h264 && (width > 4096 || height > 2304) {
+            throw RecordingError.writerSetup(
+                "H.264 capture is limited to 4096×2304. Choose HEVC or reduce the display capture resolution."
+            )
         }
 
         // Even dimensions keep every encoder happy.
@@ -81,6 +95,11 @@ final class Recorder {
             AVVideoCodecKey: codec.avCodec,
             AVVideoWidthKey: w,
             AVVideoHeightKey: h,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: kCVImageBufferTransferFunction_sRGB,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
         ]
         if codec != .prores {
             var compression: [String: Any] = [
@@ -152,9 +171,11 @@ final class Recorder {
             droppedFrames += 1
             return
         }
+        drainPendingAudioLocked()
         if videoInput.append(sampleBuffer) {
             frameCount += 1
             lastPTS = pts
+            lastVideoSample = sampleBuffer
         } else {
             droppedFrames += 1
             if frameCount == 0 || writer.status == .failed {
@@ -185,18 +206,28 @@ final class Recorder {
             return
         }
 
-        guard audioInput.isReadyForMoreMediaData else {
+        pendingAudioBuffers.append(sampleBuffer)
+        if pendingAudioBuffers.count > maxPendingAudioBuffers {
+            pendingAudioBuffers.removeFirst()
             droppedAudioBuffers += 1
-            return
         }
+        drainPendingAudioLocked()
+    }
 
-        if audioInput.append(sampleBuffer) {
-            audioBuffers += 1
-        } else {
-            droppedAudioBuffers += 1
-            if writer.status == .failed {
-                appendFailure = writer.error?.localizedDescription
-                    ?? "The audio writer rejected a buffer."
+    /// Drain timestamp-ordered captured audio while AVAssetWriter is ready.
+    /// Buffers are held briefly rather than being discarded on transient backpressure.
+    private func drainPendingAudioLocked() {
+        while !pendingAudioBuffers.isEmpty, audioInput.isReadyForMoreMediaData {
+            let sample = pendingAudioBuffers.removeFirst()
+            if audioInput.append(sample) {
+                audioBuffers += 1
+            } else {
+                droppedAudioBuffers += 1
+                if writer.status == .failed {
+                    appendFailure = writer.error?.localizedDescription
+                        ?? "The audio writer rejected a buffer."
+                }
+                break
             }
         }
     }
@@ -209,8 +240,10 @@ final class Recorder {
         return (false, sessionStarted)
     }
 
-    /// Finish writing and report success. Safe to call twice.
-    func finish() async -> Result<Void, Error> {
+    /// Finish writing and report success. Safe to call twice. When supplied,
+    /// `endHostTime` is on the same host clock as ScreenCaptureKit PTS; duplicate
+    /// the final image at the tail so an unchanged screen remains visible to stop.
+    func finish(endHostTime: Double? = nil) async -> Result<Void, Error> {
         let state = markFinishing()
         if state.alreadyFinished { return .success(()) }
         guard state.started, frameCount > 0 else {
@@ -229,6 +262,61 @@ final class Recorder {
             ))
         }
 
+        if audioInputAdded {
+            for _ in 0..<100 {
+                let empty = lock.withLock {
+                    if writer.status == .writing { drainPendingAudioLocked() }
+                    return pendingAudioBuffers.isEmpty
+                }
+                if empty || writer.status != .writing { break }
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
+            lock.withLock {
+                droppedAudioBuffers += pendingAudioBuffers.count
+                pendingAudioBuffers.removeAll()
+            }
+        }
+
+        if let endHostTime,
+           let last = lastPTS,
+           let lastSample = lastVideoSample,
+           endHostTime.isFinite, writer.status == .writing {
+            let requestedEnd = CMTime(seconds: endHostTime, preferredTimescale: 60_000)
+            let endPTS = max(requestedEnd, last + frameDuration)
+            let repeatPTS = endPTS - frameDuration
+            if CMTimeCompare(repeatPTS, last) > 0 {
+                for _ in 0..<100 {
+                    if videoInput.isReadyForMoreMediaData || writer.status != .writing || Task.isCancelled { break }
+                    try? await Task.sleep(nanoseconds: 5_000_000)
+                }
+                var timing = CMSampleTimingInfo(duration: frameDuration,
+                                               presentationTimeStamp: repeatPTS,
+                                               decodeTimeStamp: .invalid)
+                var repeated: CMSampleBuffer?
+                let status = CMSampleBufferCreateCopyWithNewTiming(
+                    allocator: kCFAllocatorDefault, sampleBuffer: lastSample,
+                    sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                    sampleBufferOut: &repeated)
+                if status == noErr, let repeated, writer.status == .writing, videoInput.isReadyForMoreMediaData,
+                   videoInput.append(repeated) {
+                    frameCount += 1
+                } else {
+                    appendFailure = writer.error?.localizedDescription ?? "Could not preserve the final static video frame."
+                }
+            }
+            if appendFailure == nil {
+                writer.endSession(atSourceTime: endPTS)
+                lock.withLock { finalizedEndPTS = endPTS }
+            }
+        }
+
+        lock.withLock { lastVideoSample = nil }
+        guard writer.status == .writing else {
+            return .failure(RecordingError.writerSetup(
+                writer.error?.localizedDescription ?? appendFailure ?? "Writer stopped unexpectedly."
+            ))
+        }
         videoInput.markAsFinished()
         if audioInputAdded { audioInput.markAsFinished() }
 

@@ -212,6 +212,38 @@ final class RecordingTests: XCTestCase {
         }
     }
 
+    func testH264RejectsDimensionsBeyondHardwareLimit() {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("video.mp4")
+        XCTAssertThrowsError(try Recorder(outputURL: url, codec: .h264, width: 5000, height: 2800,
+                                          fps: Self.fps, bitrate: 20_000_000)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("4096×2304"))
+        }
+    }
+
+    func testFinishRepeatsLastFrameThroughRequestedTail() async throws {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("video.mp4")
+        let recorder = try Recorder(outputURL: url, codec: .h264, width: 320, height: 180,
+                                    fps: Self.fps, bitrate: 1_000_000)
+        for index in 0..<3 {
+            recorder.appendVideo(makeVideoSample(index: index, fps: Self.fps))
+            usleep(30_000)
+        }
+        let end = Double(2) / Double(Self.fps) + 0.5
+        guard case .success = await recorder.finish(endHostTime: end) else {
+            return XCTFail("tail-preserving finish should succeed")
+        }
+        XCTAssertGreaterThanOrEqual(recorder.writtenDuration, end - 0.02)
+        XCTAssertEqual(recorder.frameCount, 4, "one held tail frame is appended")
+        let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let duration = try await track.load(.timeRange).duration.seconds
+        XCTAssertEqual(duration, end, accuracy: 1.0 / Double(Self.fps))
+    }
+
     func testRecorderFailsCleanlyWithoutFrames() async throws {
         let dir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
