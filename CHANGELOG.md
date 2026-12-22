@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.3.0 — Unreleased
+## 1.0.0 — 2026-12-22
+
+First stable release. AutoFrame is out of alpha/beta: the Swift menu-bar capture app and
+headless CLI, the Python auto-zoom renderer, recording format v1 and the static website
+ship together under MIT. Everything below since 0.2.0 is part of 1.0.0.
 
 ### Renderer
 
@@ -21,7 +25,7 @@
 
 - Clearer Screen Recording permission message with numbered recovery steps
   (`RecordingController.start`). Confidence in the capture layer is otherwise captured
-  in the v0.3 engineering brief; no capture behaviour changed.
+  in the 1.0.0 overview PDF; no capture behaviour changed.
 - Ignore key-repeat events for the ⌘⇧R hotkey (`AppDelegate.installHotKey`): holding
   the shortcut no longer starts and immediately stops a recording.
 - Offline tests for the capture package (`capture/Tests/AutoFrameTests`, `swift test`):
@@ -76,15 +80,18 @@
 
 ### Packaging and CI
 
-- Version 0.3.0 in the app bundle, `autoframe_render.__version__` and `pyproject.toml`.
+- Version 1.0.0 in the app bundle, `autoframe_render.__version__` and `pyproject.toml`.
 - CI: new HEVC/hvc1 + AAC smoke render on the audio-bearing `make_fixture.py` recording.
 - CI: `swift test --package-path capture` in the capture job.
 
-### Verification pending
+### Known limitations at release
 
-Hardware codec matrix, menu-bar interaction, audio content, real click alignment,
-render throughput on real footage, bundle launch and final CI results must be recorded
-before this version is released.
+Automated offline coverage is the 52-test suite (38 renderer, 7 capture-writer, 7
+popover) run in CI. Not exercised on real hardware in 1.0.0 — and listed in the README
+rather than glossed over — are: 120 fps, HEVC and ProRes captures, external displays,
+recording from the menu-bar panel on screen, system-audio content, real click alignment
+and render throughput on real footage (100.4 fps was measured on v0.2). The app is
+ad-hoc signed, not notarized.
 
 ## 0.2.0 — 2026-12-19
 

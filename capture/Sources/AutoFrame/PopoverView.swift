@@ -45,7 +45,7 @@ struct PopoverView: View {
                     .font(.system(size: 16.5, weight: .bold))
                     .kerning(-0.3)
                     .foregroundStyle(theme.text)
-                Text(model.isRecording ? "RECORDING THIS DISPLAY" : "V0.3.0 · LOCAL · OFFLINE")
+                Text(model.isRecording ? "RECORDING THIS DISPLAY" : "V1.0.0 · LOCAL · OFFLINE")
                     .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                     .kerning(0.85)
                     .foregroundStyle(model.isRecording ? theme.accent2 : theme.muted)

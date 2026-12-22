@@ -118,7 +118,7 @@
         <div class="hero-copy reveal">
           <p class="eyebrow">
             <span class="live-dot" aria-hidden="true"></span>
-            <span>v0.3 alpha</span>
+            <span>v1.0.0</span>
             <span class="sep" aria-hidden="true"></span><span>Open source</span>
             <span class="sep" aria-hidden="true"></span><span>MIT</span>
             <span class="sep" aria-hidden="true"></span><span>macOS 13+</span>
@@ -219,7 +219,7 @@
             <span class="stat-note">Your recordings never leave your Mac</span>
           </div>
         </div>
-        <p class="footnote reveal">Render and capture numbers measured on an Apple M5 / macOS 27 (built-in Retina display) during v0.2. v0.3 is in hardware verification — <a href="#status">see status</a>.</p>
+        <p class="footnote reveal">Render and capture numbers measured on an Apple M5 / macOS 27 (built-in Retina display) during v0.2. <a href="#status">See status</a> for what 1.0.0 adds and which hardware checks are still open.</p>
       </div>
     </section>
 
@@ -612,7 +612,7 @@ open dist/AutoFrame.app</code></pre>
             </tbody>
           </table>
         </div>
-        <p class="footnote reveal"><sup>*</sup> H.264 at 60 fps is verified on real hardware; the v0.3 codec matrix (HEVC, ProRes, 120 fps) is still pending. Screen Studio details follow its public feature list and pricing as summarised in the project README.</p>
+        <p class="footnote reveal"><sup>*</sup> H.264 at 60 fps is verified on real hardware; HEVC, ProRes and 120 fps are implemented and covered by offline tests, with real-hardware checks still open. Screen Studio details follow its public feature list and pricing as summarised in the project README.</p>
       </div>
     </section>
 
@@ -623,7 +623,7 @@ open dist/AutoFrame.app</code></pre>
           <div class="reveal">
             <p class="kicker">Status &amp; roadmap</p>
             <h2 id="status-title">Built in the open, <span class="grad-text">measured honestly.</span></h2>
-            <p class="lead">AutoFrame is a v0.3 alpha. The full pipeline has been run end-to-end on one Mac (Apple M5, macOS 27, 2940×1912 Retina display); the remaining hardware checks are listed below rather than glossed over.</p>
+            <p class="lead">AutoFrame 1.0.0 is out. The full pipeline has been run end-to-end on one Mac (Apple M5, macOS 27, 2940×1912 Retina display); the checks still open are listed below rather than glossed over.</p>
 
             <div class="status-notes">
               <p class="status-notes-title">Measured during v0.2 — H.264, 60 fps setting, default 1080p60 render:</p>
@@ -642,7 +642,7 @@ open dist/AutoFrame.app</code></pre>
               <li class="done"><span class="rm-icon"><svg class="icon"><use href="#i-check"/></svg></span>Real Retina capture end-to-end: permissions, audio, telemetry, render</li>
               <li class="done"><span class="rm-icon"><svg class="icon"><use href="#i-check"/></svg></span>Threaded CPU compositor — about 4× faster renders</li>
               <li class="done"><span class="rm-icon"><svg class="icon"><use href="#i-check"/></svg></span>Parked-cursor planner fix, pure FFmpeg builders, bounded frame queue</li>
-              <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>Verify HEVC, ProRes and 120 fps on real hardware</li>
+              <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>Real-hardware checks: HEVC, ProRes and 120 fps</li>
               <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>Menu-bar recording flow, system-audio content, click alignment</li>
               <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>GPU / Metal compositor — only if the CPU path stops being enough</li>
               <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>Window capture, multi-display, area selection</li>
@@ -650,7 +650,7 @@ open dist/AutoFrame.app</code></pre>
               <li><span class="rm-icon"><svg class="icon"><use href="#i-plus"/></svg></span>Signed &amp; notarized builds via CI</li>
             </ul>
             <div class="roadmap-foot">
-              <span class="pill">v0.3 alpha</span>
+              <span class="pill">v1.0.0</span>
               <a class="text-link" href="https://github.com/Sollama123/autoframe/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog <svg class="icon"><use href="#i-external"/></svg></a>
             </div>
           </div>
@@ -684,7 +684,7 @@ open dist/AutoFrame.app</code></pre>
           </details>
           <details>
             <summary>Which codecs and frame rates work today? <span class="faq-plus" aria-hidden="true"><svg class="icon"><use href="#i-plus"/></svg></span></summary>
-            <p>The capture app supports HEVC, H.264 and ProRes 422 at 30 / 60 / 120 fps. H.264 at 60 fps has been verified on real hardware; HEVC, ProRes and 120 fps are implemented but still listed for hardware verification in the v0.3 alpha. The renderer encodes H.264 (<code>libx264</code>) or HEVC (<code>libx265</code>, tagged <code>hvc1</code>).</p>
+            <p>The capture app supports HEVC, H.264 and ProRes 422 at 30 / 60 / 120 fps. H.264 at 60 fps has been verified on real hardware; HEVC, ProRes and 120 fps are implemented and covered by offline tests, with real-hardware checks still open. The renderer encodes H.264 (<code>libx264</code>) or HEVC (<code>libx265</code>, tagged <code>hvc1</code>).</p>
           </details>
           <details>
             <summary>Why isn't the app notarized? <span class="faq-plus" aria-hidden="true"><svg class="icon"><use href="#i-plus"/></svg></span></summary>

@@ -11,7 +11,7 @@ A free, local, open-source macOS screen recorder that captures high-frame-rate f
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
-[![Status](https://img.shields.io/badge/status-v0.3%20alpha-orange.svg)](#status--roadmap)
+[![Status](https://img.shields.io/badge/status-v1.0.0%20stable-brightgreen.svg)](#status--roadmap)
 
 ![AutoFrame auto-zoom demo](docs/hero.gif)
 
@@ -52,7 +52,7 @@ AutoFrame is the open version of that idea:
 | Runs locally / offline | Always | Yes (cloud only for sharing) |
 | Raw footage + cursor telemetry you can reuse | ✅ `video.mp4` + `events.jsonl` + `meta.json` | Finished export only |
 | Scriptable / headless render | ✅ one CLI command | App UI only |
-| Frame-rate settings up to 120 fps, HEVC / H.264 / ProRes | ✅ (only H.264 at 60 fps verified on hardware so far) | ✅ |
+| Frame-rate settings up to 120 fps, HEVC / H.264 / ProRes | ✅ (H.264 at 60 fps verified on real hardware; other modes covered by offline tests) | ✅ |
 | Timeline editor, mic/face cam, captions, motion blur | ❌ roadmap | ✅ |
 
 AutoFrame is not trying to clone the whole editor — it's the capture + auto-zoom + studio-frame core, open and scriptable.
@@ -187,7 +187,7 @@ site/                      static marketing site (GitHub Pages, hand-written HTM
 
 ## Status & roadmap
 
-**v0.3 development build.** During v0.2, the full pipeline was run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4. The v0.3 items below still need hardware verification.
+**AutoFrame 1.0.0 — stable (2026-12-22).** The whole local pipeline — menu-bar app or headless CLI → recording folder → auto-zoom render → mp4 — is released under MIT. During v0.2 it was run on real capture on one Mac (Apple M5, macOS 27, built-in 2940×1912 Retina display): record → `events.jsonl` / `meta.json` → default-flags render → finished mp4. The 1.0.0 changes are backed by the offline suite (52 tests); what still has not been exercised on real hardware is listed below rather than glossed over.
 
 Historical v0.2 measurements on that machine — H.264, 60 fps setting, default render flags (1080p60 output):
 
@@ -197,7 +197,9 @@ Historical v0.2 measurements on that machine — H.264, 60 fps setting, default 
 Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, recording from the menu-bar UI, audio content, notarized distribution.
 
 - [x] Validate real-screen capture end-to-end on a Retina display (permissions, audio, telemetry, render)
-- [ ] Validate 120 fps, HEVC / ProRes and an external 5K display on real hardware
+- [x] **Menu-bar popover panel** — one-click record, frame-rate / codec pickers, permission status, recent recordings (1.0.0)
+- [ ] Real-hardware checks: 120 fps, HEVC / ProRes and an external 5K display
+- [ ] Real-hardware checks: menu-bar recording flow, system-audio content, click alignment
 - [x] **Threaded CPU compositor** — 77–81 fps at 1080p60 on Apple M5 (was ~25 fps single-threaded)
 - [ ] GPU / Metal compositor (only if the CPU path stops being enough)
 - [ ] Window capture, multi-display, area selection
@@ -216,9 +218,16 @@ Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, re
 
 ## Known limitations
 
-The v0.3 development build still requires hardware verification of the codec matrix (HEVC / ProRes / 120 fps), the menu-bar recording flow, system-audio content, click alignment and render throughput before it is released.
+1.0.0 has been run end-to-end on real hardware for H.264 at 60 fps on a built-in Retina display (the v0.2 measurements above). Not yet exercised on real hardware: 120 fps, HEVC, ProRes, external displays, recording from the menu-bar UI, system-audio content, click alignment and render throughput on the final code — those paths are covered by offline tests (synthesized frames written through the real recorder, camera and pipeline unit tests, offscreen popover layout) rather than by a real capture.
 
 The app is ad-hoc signed, not notarized. Public distribution requires Developer ID signing, hardened runtime configuration, notarization and ticket stapling.
+
+## PDFs
+
+Release assets for 1.0.0, generated from this tree:
+
+- [AutoFrame 1.0.0 — Product & engineering overview](https://github.com/Sollama123/autoframe/releases/download/v1.0.0/autoframe-1.0.0-overview.pdf) — vision, what ships in 1.0.0, architecture, bug fixes, tests, known limitations and roadmap.
+- [AutoFrame 1.0.0 — Complete source code](https://github.com/Sollama123/autoframe/releases/download/v1.0.0/autoframe-1.0.0-source-code.pdf) — every source file in one print-ready PDF.
 
 ## Contributing
 
