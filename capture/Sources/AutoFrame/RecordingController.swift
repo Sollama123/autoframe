@@ -46,6 +46,7 @@ final class RecordingController {
     var currentDir: URL? { session?.dir }
 
     /// Start a capture of the main display. Throws with a user-facing message.
+    @MainActor
     func start(fps: Int, codec: Recorder.Codec, bitrate: Int? = nil) async throws {
         guard session == nil else { throw RecordingError.screenCapture("Already recording") }
 
@@ -115,6 +116,14 @@ final class RecordingController {
         let logger = EventLogger(fileURL: eventsURL, displayFrame: display.frame,
                                  pixelWidth: display.pixelWidth, pixelHeight: display.pixelHeight)
         let engine = CaptureEngine(writer: writer, fps: fps)
+        var startupError: String?
+        engine.onError = { [weak self, weak engine] message in
+            if let engine, self?.session?.engine === engine {
+                self?.onUnexpectedStop?(message)
+            } else {
+                startupError = message
+            }
+        }
 
         let startClock = CACurrentMediaTime()
         do {
@@ -122,7 +131,10 @@ final class RecordingController {
             try await engine.start(displayID: display.displayID,
                                    pixelWidth: display.pixelWidth,
                                    pixelHeight: display.pixelHeight)
+            if let startupError { throw RecordingError.screenCapture(startupError) }
         } catch {
+            engine.onError = nil
+            await engine.stop()
             logger.stop()
             _ = await writer.finish()
             try? fm.removeItem(at: dir)
@@ -151,6 +163,7 @@ final class RecordingController {
         do {
             try Self.writeMeta(meta, to: metaURL)
         } catch {
+            engine.onError = nil
             await engine.stop()
             logger.stop()
             _ = await writer.finish()
@@ -161,22 +174,21 @@ final class RecordingController {
 
         self.session = session
 
-        engine.onError = { [weak self] message in
-            self?.onUnexpectedStop?(message)
-        }
     }
 
     /// Stop the active recording, finalize files + meta.json, return its folder.
     @discardableResult
+    @MainActor
     func stop() async throws -> URL? {
         guard let s = session else { return nil }
 
         session = nil
         s.engine.onError = nil
+        let endClock = CACurrentMediaTime()
 
         await s.engine.stop()
         let telemetryError = s.logger.stop()
-        let result = await s.writer.finish(endHostTime: CACurrentMediaTime())
+        let result = await s.writer.finish(endHostTime: endClock)
 
         s.meta.duration = s.writer.writtenDuration
         s.meta.frameCount = s.writer.frameCount

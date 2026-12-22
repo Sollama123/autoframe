@@ -174,6 +174,7 @@ final class RecordingModel: ObservableObject {
     }
 
     func quit() {
+        guard !busy else { return }
         guard controller.isRecording else {
             NSApp.terminate(nil)
             return

@@ -37,6 +37,13 @@ struct PopoverView: View {
 
     // MARK: - Header
 
+    private var idleSubtitle: String {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            return "LOCAL · OFFLINE"
+        }
+        return "V\(version) · LOCAL · OFFLINE"
+    }
+
     private var header: some View {
         HStack(spacing: 11) {
             AppMark()
@@ -45,7 +52,7 @@ struct PopoverView: View {
                     .font(.system(size: 16.5, weight: .bold))
                     .kerning(-0.3)
                     .foregroundStyle(theme.text)
-                Text(model.isRecording ? "RECORDING THIS DISPLAY" : "V1.0.0 · LOCAL · OFFLINE")
+                Text(model.isRecording ? "RECORDING THIS DISPLAY" : idleSubtitle)
                     .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                     .kerning(0.85)
                     .foregroundStyle(model.isRecording ? theme.accent2 : theme.muted)

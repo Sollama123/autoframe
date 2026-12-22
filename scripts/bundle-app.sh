@@ -6,12 +6,13 @@ cd "$(dirname "$0")/.."
 (cd capture && swift build -c release)
 
 APP="dist/AutoFrame.app"
+VERSION="1.0.1"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp capture/.build/release/AutoFrame "$APP/Contents/MacOS/AutoFrame"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -27,9 +28,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>$VERSION</string>
 	<key>CFBundleVersion</key>
-	<string>1.0.0</string>
+	<string>$VERSION</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
@@ -45,7 +46,7 @@ plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 
-echo "AutoFrame 1.0.0"
+echo "AutoFrame $VERSION"
 echo "Ad-hoc signed; not notarized."
 
 

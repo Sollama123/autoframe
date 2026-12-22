@@ -1,6 +1,6 @@
 [project]
 name = "autoframe-render"
-version = "1.0.0"
+version = "1.0.1"
 description = "Auto-zoom renderer for AutoFrame screen recordings"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "pillow>=10.0"]

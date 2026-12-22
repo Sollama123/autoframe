@@ -17,15 +17,17 @@ def _fps_text(fps: float) -> str:
     return str(float(fps))
 
 
-def build_decode_cmd(video: str | Path, fps: float) -> list[str]:
+def build_decode_cmd(video: str | Path, fps: float, n_frames: int | None = None) -> list[str]:
     """ffmpeg: decode `video` and resample to a constant `fps` raw RGB stream."""
-    return [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-xerror",
         "-i", str(video),
         "-map", "0:v:0",
         "-vf", f"fps={_fps_text(fps)}",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
     ]
+    if n_frames is not None:
+        cmd.extend(["-frames:v", str(n_frames)])
+    return cmd + ["-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
 
 
 def build_encode_cmd(video: str | Path, output: str | Path,

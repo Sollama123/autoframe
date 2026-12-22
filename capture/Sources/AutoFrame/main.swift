@@ -4,39 +4,59 @@ import Foundation
 // MARK: - Headless CLI mode (same capture engine, no UI — handy for testing)
 
 private func runHeadless(_ args: [String]) -> Never {
-    func value(for flag: String) -> String? {
-        if let i = args.firstIndex(of: flag), i + 1 < args.count { return args[i + 1] }
-        return nil
+    func fail(_ message: String, status: Int32 = 1) -> Never {
+        FileHandle.standardError.write(Data("AutoFrame: \(message)\n".utf8))
+        exit(status)
     }
 
-    let seconds = max(0.1, Double(value(for: "--seconds") ?? "5") ?? 5)
-    let fps = Int(value(for: "--fps") ?? "60") ?? 60
-    let codec = Recorder.Codec(rawValue: value(for: "--codec") ?? "hevc") ?? .hevc
-    let controller = RecordingController()
-    controller.onUnexpectedStop = { message in
-        Task {
-            _ = try? await controller.stop()
-            FileHandle.standardError.write(Data("AutoFrame: capture stopped unexpectedly: \(message)\n".utf8))
-            exit(1)
+    var values: [String: String] = [:]
+    var arguments = args.makeIterator()
+    while let flag = arguments.next() {
+        if flag == "--headless" { continue }
+        guard ["--seconds", "--fps", "--codec", "--out"].contains(flag) else {
+            fail("Unknown argument \(flag). Use --help for options.", status: 2)
         }
+        guard let value = arguments.next(), !value.hasPrefix("--"), !value.isEmpty else {
+            fail("\(flag) requires a value.", status: 2)
+        }
+        values[flag] = value
     }
-    if let out = value(for: "--out") {
-        controller.recordingsRootOverride = URL(fileURLWithPath: out, isDirectory: true)
+    guard let seconds = Double(values["--seconds"] ?? "5"), seconds > 0,
+          let nanoseconds = UInt64(exactly: (seconds * 1_000_000_000).rounded(.up)) else {
+        fail("--seconds must be a positive, finite recording length.", status: 2)
+    }
+    guard let fps = Int(values["--fps"] ?? "60"), fps > 0, fps <= Int32.max else {
+        fail("--fps must be a positive integer in the supported range.", status: 2)
+    }
+    guard let codec = Recorder.Codec(rawValue: values["--codec"] ?? "hevc") else {
+        fail("--codec must be hevc, h264 or prores.", status: 2)
     }
 
-    Task {
+    Task { @MainActor in
+        let controller = RecordingController()
+        if let out = values["--out"] {
+            controller.recordingsRootOverride = URL(fileURLWithPath: out, isDirectory: true)
+        }
         do {
             try await controller.start(fps: fps, codec: codec)
             print("AutoFrame: recording \(fps) fps \(codec.rawValue) for \(seconds)s…")
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            let deadline = Task { try await Task.sleep(nanoseconds: nanoseconds) }
+            var unexpectedError: String?
+            controller.onUnexpectedStop = { message in
+                unexpectedError = message
+                deadline.cancel()
+            }
+            _ = await deadline.result
             guard let dir = try await controller.stop() else {
                 throw RecordingError.writerSetup("No active recording was available to finish.")
+            }
+            if let unexpectedError {
+                fail("Capture stopped unexpectedly: \(unexpectedError)\nFiles retained at \(dir.path)")
             }
             print("AutoFrame: saved to \(dir.path)")
             exit(0)
         } catch {
-            FileHandle.standardError.write(Data("AutoFrame: \(error.localizedDescription)\n".utf8))
-            exit(1)
+            fail(error.localizedDescription)
         }
     }
     // Run the main run loop (not dispatchMain) so the CGEventTap on the main
@@ -72,8 +92,8 @@ if arguments.contains("--help") || arguments.contains("-h") {
     print(helpText)
     exit(0)
 }
-if arguments.contains("--headless") || arguments.contains("--seconds") {
-    runHeadless(arguments)
+if arguments.dropFirst().contains(where: { $0.hasPrefix("--") }) {
+    runHeadless(Array(arguments.dropFirst()))
 }
 
 // Top-level code runs on the main thread but is not MainActor-isolated in

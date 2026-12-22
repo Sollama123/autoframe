@@ -2,7 +2,6 @@ import Foundation
 import AVFoundation
 import CoreMedia
 import VideoToolbox
-import QuartzCore
 
 /// AVAssetWriter wrapper. All screen + audio sample buffers arrive on the same
 /// serial queue from CaptureEngine, so the lock is mostly a safety net.
@@ -55,7 +54,7 @@ final class Recorder {
     private var appendFailure: String?
     private(set) var lastPTS: CMTime?
 
-    /// Duration of written video (first frame PTS -> last frame PTS).
+    /// Duration of written video, including the finalized tail when available.
     var writtenDuration: Double {
         lock.lock(); defer { lock.unlock() }
         guard let start = sessionStartPTS, let last = finalizedEndPTS ?? lastPTS else { return 0 }
@@ -264,35 +263,33 @@ final class Recorder {
         }
 
         if audioInputAdded {
-            // AVAssetWriter readiness is transient under video load. Preserve
-            // queued audio until the writer accepts it, with a bounded drain at stop.
             for _ in 0..<100 {
-                lock.lock()
-                drainPendingAudioLocked()
-                let empty = pendingAudioBuffers.isEmpty
-                lock.unlock()
-                if empty { break }
-                Thread.sleep(forTimeInterval: 0.005)
+                let empty = lock.withLock {
+                    if writer.status == .writing { drainPendingAudioLocked() }
+                    return pendingAudioBuffers.isEmpty
+                }
+                if empty || writer.status != .writing { break }
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 5_000_000)
             }
-            lock.lock()
-            droppedAudioBuffers += pendingAudioBuffers.count
-            pendingAudioBuffers.removeAll()
-            lock.unlock()
+            lock.withLock {
+                droppedAudioBuffers += pendingAudioBuffers.count
+                pendingAudioBuffers.removeAll()
+            }
         }
 
         if let endHostTime,
            let last = lastPTS,
            let lastSample = lastVideoSample,
-           endHostTime.isFinite {
-            var endPTS = CMTime(seconds: endHostTime, preferredTimescale: 600)
-            let minimumEnd = last + frameDuration
-            if CMTimeCompare(endPTS, minimumEnd) < 0 { endPTS = minimumEnd }
-            var repeatPTS = endPTS - frameDuration
-            if CMTimeCompare(repeatPTS, last) <= 0 {
-                repeatPTS = last + frameDuration
-                endPTS = repeatPTS + frameDuration
-            }
+           endHostTime.isFinite, writer.status == .writing {
+            let requestedEnd = CMTime(seconds: endHostTime, preferredTimescale: 60_000)
+            let endPTS = max(requestedEnd, last + frameDuration)
+            let repeatPTS = endPTS - frameDuration
             if CMTimeCompare(repeatPTS, last) > 0 {
+                for _ in 0..<100 {
+                    if videoInput.isReadyForMoreMediaData || writer.status != .writing || Task.isCancelled { break }
+                    try? await Task.sleep(nanoseconds: 5_000_000)
+                }
                 var timing = CMSampleTimingInfo(duration: frameDuration,
                                                presentationTimeStamp: repeatPTS,
                                                decodeTimeStamp: .invalid)
@@ -301,20 +298,25 @@ final class Recorder {
                     allocator: kCFAllocatorDefault, sampleBuffer: lastSample,
                     sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                     sampleBufferOut: &repeated)
-                if status == noErr, let repeated, videoInput.isReadyForMoreMediaData,
+                if status == noErr, let repeated, writer.status == .writing, videoInput.isReadyForMoreMediaData,
                    videoInput.append(repeated) {
                     frameCount += 1
-                    lastPTS = repeatPTS
-                    lastVideoSample = repeated
-                    finalizedEndPTS = endPTS
-                } else if status != noErr {
-                    appendFailure = "Could not preserve the final static video frame (\(status))."
+                } else {
+                    appendFailure = writer.error?.localizedDescription ?? "Could not preserve the final static video frame."
                 }
             }
-            writer.endSession(atSourceTime: endPTS)
-            if finalizedEndPTS == nil { finalizedEndPTS = endPTS }
+            if appendFailure == nil {
+                writer.endSession(atSourceTime: endPTS)
+                lock.withLock { finalizedEndPTS = endPTS }
+            }
         }
 
+        lock.withLock { lastVideoSample = nil }
+        guard writer.status == .writing else {
+            return .failure(RecordingError.writerSetup(
+                writer.error?.localizedDescription ?? appendFailure ?? "Writer stopped unexpectedly."
+            ))
+        }
         videoInput.markAsFinished()
         if audioInputAdded { audioInput.markAsFinished() }
 

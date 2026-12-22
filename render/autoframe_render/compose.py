@@ -106,9 +106,10 @@ class Compositor:
             self.mask: Image.Image | None = None
             self.bg = Image.new("RGB", (self.W, self.H), (0, 0, 0))
         else:
-            pad = int(round(style.padding * min(self.W, self.H)))
+            short_side = min(self.W, self.H)
+            pad = min(round(style.padding * short_side), (short_side - 1) // 2)
             self.cw = self.W - 2 * pad
-            self.ch = int(round(self.cw * self.H / self.W))
+            self.ch = max(1, round(self.cw * self.H / self.W))
             self.cx0 = pad
             self.cy0 = (self.H - self.ch) // 2
             self.radius = int(round(style.radius * min(self.W, self.H)))

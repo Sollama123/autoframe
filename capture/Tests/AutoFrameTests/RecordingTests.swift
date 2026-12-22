@@ -237,6 +237,10 @@ final class RecordingTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(recorder.writtenDuration, end - 0.02)
         XCTAssertEqual(recorder.frameCount, 4, "one held tail frame is appended")
+        let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let duration = try await track.load(.timeRange).duration.seconds
+        XCTAssertEqual(duration, end, accuracy: 1.0 / Double(Self.fps))
     }
 
     func testRecorderFailsCleanlyWithoutFrames() async throws {

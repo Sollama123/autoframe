@@ -61,6 +61,15 @@ def _render_bytes(compositor: Compositor, frame: Image.Image, index: int) -> byt
     return compositor.render(frame, index).tobytes()
 
 
+def _same_file(first: Path, second: Path) -> bool:
+    if first == second:
+        return True
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
 
@@ -91,18 +100,30 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         events, meta = load_recording(rec_dir)
-    except (FileNotFoundError, ValueError) as e:
+    except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
-    video = rec_dir / meta.get("videoFile", "video.mp4")
-    if not video.exists():
-        # Fall back to whichever video file is in the folder.
-        candidates = [p for p in rec_dir.iterdir() if p.suffix.lower() in (".mp4", ".mov") and p.name != "out.mp4"]
-        if not candidates:
-            print(f"error: no video file found in {rec_dir}", file=sys.stderr)
-            return 2
-        video = candidates[0]
+    try:
+        video = rec_dir / meta.get("videoFile", "video.mp4")
+        if not video.is_file():
+            candidates = sorted(p for p in rec_dir.iterdir() if p.is_file()
+                                and p.suffix.lower() in (".mp4", ".mov") and p.name != "out.mp4")
+            if len(candidates) != 1:
+                raise ValueError(f"{video.name} is missing; set videoFile in meta.json to the source recording")
+            video = candidates[0]
+        video = video.resolve()
+        output = (Path(args.output).expanduser() if args.output else rec_dir / "out.mp4").resolve()
+        dump_path = Path(args.dump_camera).expanduser().resolve() if args.dump_camera else None
+        protected = (video, (rec_dir / "meta.json").resolve(),
+                     (rec_dir / meta.get("eventsFile", "events.jsonl")).resolve())
+        if any(_same_file(output, source) for source in protected):
+            raise ValueError("output cannot overwrite recording source files")
+        if dump_path is not None and any(_same_file(dump_path, source) for source in (*protected, output)):
+            raise ValueError("camera dump cannot overwrite source files or output video")
+    except (OSError, ValueError, RuntimeError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
     preset = PRESETS[args.aspect]
     if preset is None:
@@ -121,30 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     track = camera_track(plan, events.duration, fps)
     compositor = Compositor(events, plan, track, style)
 
-    output = Path(args.output).expanduser() if args.output else rec_dir / "out.mp4"
-    protected = {
-        video.resolve(),
-        (rec_dir / "meta.json").resolve(),
-        (rec_dir / meta.get("eventsFile", "events.jsonl")).resolve(),
-    }
-
-    if output.resolve() in protected or any(
-        output.exists() and source.exists() and os.path.samefile(output, source)
-        for source in (video, rec_dir / "meta.json", rec_dir / meta.get("eventsFile", "events.jsonl"))
-    ):
-        print("error: output cannot overwrite recording source files", file=sys.stderr)
-        return 2
-
-    if args.dump_camera:
-        dump_path = Path(args.dump_camera).expanduser()
-        if dump_path.resolve() in protected or dump_path.resolve() == output.resolve():
-            print("error: camera dump cannot overwrite source files or output video", file=sys.stderr)
-            return 2
-        dump_path.parent.mkdir(parents=True, exist_ok=True)
-
-    output.parent.mkdir(parents=True, exist_ok=True)
-
-    if args.dump_camera:
+    if dump_path is not None:
         step = max(1, int(round(fps / 10.0)))
         payload = {
             "source": {"width": events.width, "height": events.height, "duration": events.duration},
@@ -156,7 +154,15 @@ def main(argv: list[str] | None = None) -> int:
                 for i in range(0, len(track), step)
             ],
         }
-        dump_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        try:
+            dump_path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".autoframe-", dir=dump_path.parent) as temp:
+                temporary_dump = Path(temp) / dump_path.name
+                temporary_dump.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+                temporary_dump.replace(dump_path)
+        except OSError as e:
+            print(f"error: could not write camera dump: {e}", file=sys.stderr)
+            return 1
 
     if not args.quiet:
         print(f"AutoFrame render: {video.name}  {events.width}x{events.height}  {events.duration:.2f}s  ->  {out_w}x{out_h} @ {fps:g} fps")
@@ -164,15 +170,30 @@ def main(argv: list[str] | None = None) -> int:
             print("  " + line)
         print(f"  {len(track)} frames, backdrop: {background or 'none'}, output: {output}")
 
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".autoframe-", dir=output.parent) as temp:
+            temporary_output = Path(temp) / output.name
+            result = _encode(args, video, temporary_output, compositor)
+            if result != 0:
+                return result
+            temporary_output.replace(output)
+    except OSError as e:
+        print(f"error: could not write output video: {e}", file=sys.stderr)
+        return 1
+    if not args.quiet:
+        print(f"Saved {output}")
+    return 0
+
+
+def _encode(args: argparse.Namespace, video: Path, output: Path, compositor: Compositor) -> int:
+    events, track, style = compositor.events, compositor.track, compositor.style
+    fps = args.fps
     frame_bytes = events.width * events.height * 3
     n_frames = len(track)
-
-    # ---- decoder: source video -> raw RGB frames at output fps ----------- #
-    decode_cmd = build_decode_cmd(video, fps)
-
-    # ---- encoder: raw RGB frames + source audio -> mp4 ------------------- #
+    decode_cmd = build_decode_cmd(video, fps, n_frames)
     encode_cmd = build_encode_cmd(
-        video=video, output=output, out_w=out_w, out_h=out_h,
+        video=video, output=output, out_w=style.out_w, out_h=style.out_h,
         fps=fps, n_frames=n_frames, encoder=args.encoder,
         preset=args.preset, crf=args.crf,
     )
@@ -195,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                 encode_cmd,
                 stdin=subprocess.PIPE,
                 stderr=encode_errors,
-                bufsize=out_w * out_h * 3,
+                bufsize=style.out_w * style.out_h * 3,
             )
         except OSError:
             decoder.kill()
@@ -210,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     assert decoder.stdout is not None and encoder.stdin is not None
     early_eof = False
     partial_frame = False
+    excess_data = False
 
     # Compose frames on a small thread pool (Pillow releases the GIL for
     # resize/paste), and write them to ffmpeg strictly in order. Frames are
@@ -242,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
                 write_next()
         while pending:
             write_next()
+        if not early_eof:
+            excess_data = bool(decoder.stdout.read(1))
     except BrokenPipeError:
         error = "encoder exited early"
     finally:
@@ -251,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
             encoder.stdin.close()
         except BrokenPipeError:
             pass
-        if not early_eof and decoder.poll() is None:
+        if (error or excess_data or (rendered < n_frames and not early_eof)) and decoder.poll() is None:
             decoder.kill()
 
         dec_rc = decoder.wait()
@@ -267,7 +291,10 @@ def main(argv: list[str] | None = None) -> int:
         decode_errors.close()
         encode_errors.close()
 
-    if early_eof and (dec_rc != 0 or partial_frame or rendered < n_frames - 1):
+    if excess_data:
+        print("error: decoded frames do not match the dimensions in meta.json", file=sys.stderr)
+        return 1
+    if (dec_rc != 0 and not error) or partial_frame or (early_eof and rendered < n_frames - 1):
         print(
             f"error: source video ended unexpectedly: decoded {rendered}/{n_frames} frames",
             file=sys.stderr,
@@ -287,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
 
     el = max(time.perf_counter() - started, 1e-6)
     if not args.quiet:
-        print(f"Done: {rendered} frames in {el:.1f}s ({rendered / el:.1f} fps) -> {output}")
+        print(f"Rendered {rendered} frames in {el:.1f}s ({rendered / el:.1f} fps)")
     return 0
 
 

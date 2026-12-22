@@ -13,7 +13,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     private let writeQueue = DispatchQueue(label: "com.sollama.autoframe.write")
     private var stream: SCStream?
 
-    var onError: ((String) -> Void)?
+    @MainActor var onError: ((String) -> Void)?
 
     init(writer: Recorder, fps: Int) {
         self.writer = writer
@@ -23,8 +23,8 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func start(displayID: CGDirectDisplayID, pixelWidth: Int, pixelHeight: Int) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-            throw RecordingError.screenCapture("No display available to capture")
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw RecordingError.screenCapture("The selected display is no longer available")
         }
 
         let filter = SCContentFilter(display: display, excludingWindows: [])
@@ -58,6 +58,10 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         guard let stream = stream else { return }
         self.stream = nil
         try? await stream.stopCapture()
+        // Wait for buffers already submitted to the serial sample queue.
+        await withCheckedContinuation { continuation in
+            writeQueue.async { continuation.resume() }
+        }
     }
 
     // MARK: - SCStreamOutput
@@ -81,7 +85,8 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        onError?(error.localizedDescription)
+        let message = error.localizedDescription
+        Task { @MainActor [weak self] in self?.onError?(message) }
     }
 
     // MARK: - Geometry helpers

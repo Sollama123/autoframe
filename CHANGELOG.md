@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 — 2026-12-22
 
 - Fix renderer RGB-to-YUV color conversion and tag BT.709/sRGB output explicitly.
 - Keep zooms through the documented outside-crop grace interval; clip cursor and click
   overlays to the rounded video card; recognize right-clicks as interactions.
+- Preserve existing exports if FFmpeg fails and protect recording files from
+  accidental overwrite. Skip damaged telemetry rows while retaining valid events.
 - Preserve the final static capture interval by appending a held tail frame on normal stop.
 - Queue transiently backpressured audio buffers, choose sRGB capture/writer color handling,
   and fail clearly for H.264 dimensions above the hardware limit.
+- Validate headless arguments and finalize partial recordings before reporting an
+  unexpected capture stop.
 - Correct the HEVC UI description: capture is 8-bit and does not promise a 10-bit source.
 
 ## 1.0.0 — 2026-12-22
