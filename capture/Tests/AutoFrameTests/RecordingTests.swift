@@ -214,6 +214,7 @@ final class RecordingTests: XCTestCase {
 
     func testH264RejectsDimensionsBeyondHardwareLimit() {
         let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("video.mp4")
         XCTAssertThrowsError(try Recorder(outputURL: url, codec: .h264, width: 5000, height: 2800,
                                           fps: Self.fps, bitrate: 20_000_000)) { error in

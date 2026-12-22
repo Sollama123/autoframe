@@ -38,7 +38,8 @@ struct PopoverView: View {
     // MARK: - Header
 
     private var idleSubtitle: String {
-        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+        guard Bundle.main.bundleIdentifier == "com.sollama.autoframe",
+              let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
             return "LOCAL · OFFLINE"
         }
         return "V\(version) · LOCAL · OFFLINE"
@@ -250,6 +251,7 @@ struct PopoverView: View {
             FooterButton(icon: "power", title: "Quit") {
                 model.quit()
             }
+            .disabled(model.busy)
         }
     }
 
