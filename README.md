@@ -6,8 +6,8 @@
 
 A free, local, open-source macOS screen recorder that captures high-frame-rate footage *plus* cursor telemetry — then renders it with a camera that automatically zooms into what you're doing.
 
-[![CI](https://github.com/macforgehq/autoframe/actions/workflows/ci.yml/badge.svg)](https://github.com/macforgehq/autoframe/actions/workflows/ci.yml)
-[![Website](https://img.shields.io/badge/website-macforgehq.github.io%2Fautoframe-8f90ff.svg)](https://macforgehq.github.io/autoframe/)
+[![CI](https://github.com/macshed/autoframe/actions/workflows/ci.yml/badge.svg)](https://github.com/macshed/autoframe/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/website-macshed.github.io%2Fautoframe-8f90ff.svg)](https://macshed.github.io/autoframe/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-black.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](#render-with-auto-zoom)
@@ -62,7 +62,7 @@ AutoFrame is not trying to clone the whole editor — it's the capture + auto-zo
 Requires Python 3.10+, `numpy`, `pillow`, and `ffmpeg` on your PATH.
 
 ```bash
-git clone https://github.com/macforgehq/autoframe.git && cd autoframe/render
+git clone https://github.com/macshed/autoframe.git && cd autoframe/render
 pip install numpy pillow                       # if you don't have them
 
 python tools/make_demo.py /tmp/af-demo        # synthetic 7 s "app screen" recording
@@ -88,7 +88,7 @@ A `record.circle` icon appears in the menu bar. Click it to open the recording p
 - **Screen Recording** — needed to capture.
 - **Accessibility** — adds click/scroll telemetry and the global ⌘⇧R hotkey. Dwell-based zooms still work without it; the panel links straight to both settings panes when a permission is missing.
 
-> Build the app locally from the [release source](https://github.com/macforgehq/autoframe/releases/latest). The build script ad-hoc signs the app bundle.
+> Build the app locally from the [release source](https://github.com/macshed/autoframe/releases/latest). The build script ad-hoc signs the app bundle.
 
 ### 2. Record
 
@@ -228,8 +228,8 @@ The app is ad-hoc signed, not notarized. Public distribution requires Developer 
 
 Release assets from the 1.0.0 source tree:
 
-- [AutoFrame 1.0.0 — Product & engineering overview](https://github.com/macforgehq/autoframe/releases/download/v1.0.0/autoframe-1.0.0-overview.pdf) — vision, what ships in 1.0.0, architecture, bug fixes, tests, known limitations and roadmap.
-- [AutoFrame 1.0.0 — Complete source code](https://github.com/macforgehq/autoframe/releases/download/v1.0.0/autoframe-1.0.0-source-code.pdf) — every source file in one print-ready PDF.
+- [AutoFrame 1.0.0 — Product & engineering overview](https://github.com/macshed/autoframe/releases/download/v1.0.0/autoframe-1.0.0-overview.pdf) — vision, what ships in 1.0.0, architecture, bug fixes, tests, known limitations and roadmap.
+- [AutoFrame 1.0.0 — Complete source code](https://github.com/macshed/autoframe/releases/download/v1.0.0/autoframe-1.0.0-source-code.pdf) — every source file in one print-ready PDF.
 
 ## Contributing
 
